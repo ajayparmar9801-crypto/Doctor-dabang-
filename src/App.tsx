@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
@@ -9,13 +9,14 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
   db,
   handleFirestoreError,
+  isBootstrappedOwnerEmail,
   OperationType,
 } from './firebase';
 import { Header } from './components/Header';
@@ -27,9 +28,17 @@ import { GoogleHospitalsMap } from './components/GoogleHospitalsMap';
 import { AdminPanel } from './components/AdminPanel';
 import { MobileBottomBar } from './components/MobileBottomBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { TRANSLATIONS } from './i18n/translations';
 import { initGoogleAnalytics, trackEvent, trackPageView } from './utils/analytics';
-import type { GeoLocationState, HospitalItem, Language, MedicalID } from './types';
+import type {
+  AppUserRole,
+  GeoLocationState,
+  HospitalItem,
+  Language,
+  MedicalID,
+  OwnerSessionInfo,
+} from './types';
 
 const MEDICAL_ID_STORAGE_KEY = 'doctor_dubang_medical_id_v1';
 const LANGUAGE_STORAGE_KEY = 'doctor_dubang_lang_v1';
@@ -77,9 +86,13 @@ export default function App() {
   const [activeView, setActiveView] = useState<'home' | 'admin'>('home');
   const [autoInformTriggerCount, setAutoInformTriggerCount] = useState(0);
 
-  // Firebase Auth & RBAC state
+  // Firebase Auth & Owner/Admin RBAC state
+  const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [userRole, setUserRole] = useState<AppUserRole>('guest');
+  const [isOwner, setIsOwner] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [ownerSessionInfo, setOwnerSessionInfo] = useState<OwnerSessionInfo | null>(null);
 
   // Admin-verified hospitals from Firestore
   const [verifiedHospitals, setVerifiedHospitals] = useState<HospitalItem[]>([]);
@@ -89,6 +102,32 @@ export default function App() {
   const [appError, setAppError] = useState<string | null>(null);
 
   const t = TRANSLATIONS[language];
+
+  const verifyOwnerWithServer = useCallback(async (user: User): Promise<OwnerSessionInfo | null> => {
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/owner/session', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) {
+        setOwnerSessionInfo(null);
+        return null;
+      }
+      const data = (await res.json()) as OwnerSessionInfo;
+      if (data.verified) {
+        setOwnerSessionInfo(data);
+        return data;
+      }
+      setOwnerSessionInfo(null);
+      return null;
+    } catch {
+      setOwnerSessionInfo(null);
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -111,17 +150,53 @@ export default function App() {
     }
   }, [language]);
 
-  // Firebase Auth listener & User/Admin synchronization
+  // Firebase Auth listener & Owner / Admin / User synchronization
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
       if (!user || !user.emailVerified) {
+        setIsOwner(false);
         setIsAdmin(false);
+        setUserRole('guest');
+        setOwnerSessionInfo(null);
+        setAuthReady(true);
         return;
       }
 
-      const isBootstrapped = user.email === BOOTSTRAPPED_ADMIN_EMAIL;
+      const isBootstrappedOwner = isBootstrappedOwnerEmail(user.email);
+      let hasOwnerDoc = false;
       let hasAdminDoc = false;
+
+      if (isBootstrappedOwner) {
+        const ownerPath = `owners/${user.uid}`;
+        try {
+          const ownerRef = doc(db, 'owners', user.uid);
+          const ownerSnap = await getDoc(ownerRef);
+          if (!ownerSnap.exists()) {
+            await setDoc(ownerRef, {
+              uid: user.uid,
+              email: (user.email || '').slice(0, 256),
+              displayName: (user.displayName || 'Owner').slice(0, 120),
+              createdAt: serverTimestamp(),
+            });
+          }
+          hasOwnerDoc = true;
+        } catch (err) {
+          try {
+            handleFirestoreError(err, OperationType.WRITE, ownerPath);
+          } catch {
+            hasOwnerDoc = false;
+          }
+        }
+      } else {
+        try {
+          const ownerSnap = await getDoc(doc(db, 'owners', user.uid));
+          hasOwnerDoc = ownerSnap.exists();
+        } catch {
+          hasOwnerDoc = false;
+        }
+      }
+
       try {
         const adminSnap = await getDoc(doc(db, 'admins', user.uid));
         hasAdminDoc = adminSnap.exists();
@@ -129,7 +204,11 @@ export default function App() {
         hasAdminDoc = false;
       }
 
-      setIsAdmin(isBootstrapped || hasAdminDoc);
+      const ownerFlag = isBootstrappedOwner || hasOwnerDoc;
+      const adminFlag = ownerFlag || hasAdminDoc;
+      setIsOwner(ownerFlag);
+      setIsAdmin(adminFlag);
+      setUserRole(ownerFlag ? 'owner' : adminFlag ? 'admin' : 'user');
 
       const userPath = `users/${user.uid}`;
       try {
@@ -140,8 +219,14 @@ export default function App() {
             uid: user.uid,
             email: (user.email || '').slice(0, 256),
             displayName: (user.displayName || 'User').slice(0, 120),
-            role: isBootstrapped ? 'admin' : 'user',
+            role: isBootstrappedOwner ? 'owner' : 'user',
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (isBootstrappedOwner && existingSnap.data()?.role !== 'owner') {
+          await updateDoc(userRef, {
+            role: 'owner',
+            displayName: (user.displayName || existingSnap.data()?.displayName || 'Owner').slice(0, 120),
             updatedAt: serverTimestamp(),
           });
         }
@@ -156,10 +241,18 @@ export default function App() {
           );
         }
       }
+
+      if (ownerFlag) {
+        void verifyOwnerWithServer(user);
+      } else {
+        setOwnerSessionInfo(null);
+      }
+
+      setAuthReady(true);
     });
 
     return () => unsub();
-  }, []);
+  }, [verifyOwnerWithServer]);
 
   // Verified hospitals listener (public read when verified == true)
   useEffect(() => {
@@ -325,6 +418,7 @@ export default function App() {
           onLanguageChange={handleLanguageChange}
           activeView={activeView}
           onNavigateView={navigateView}
+          userRole={userRole}
           t={t}
         />
 
@@ -353,8 +447,16 @@ export default function App() {
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
           {activeView === 'admin' ? (
             <AdminPanel
+              authReady={authReady}
               currentUser={currentUser}
+              userRole={userRole}
+              isOwner={isOwner}
               isAdmin={isAdmin}
+              ownerSessionInfo={ownerSessionInfo}
+              onVerifyOwnerServer={async () => {
+                if (!currentUser) return null;
+                return verifyOwnerWithServer(currentUser);
+              }}
               language={language}
               onBackHome={() => navigateView('home')}
               t={t}
@@ -431,6 +533,7 @@ export default function App() {
           onNavigateView={navigateView}
           t={t}
         />
+        <OfflineIndicator />
       </div>
     </ErrorBoundary>
   );

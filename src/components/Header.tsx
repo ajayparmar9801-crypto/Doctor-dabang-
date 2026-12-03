@@ -1,12 +1,14 @@
-import { Cross, Globe } from 'lucide-react';
-import type { Language } from '../types';
+import { Cross, Globe, KeyRound, ShieldCheck } from 'lucide-react';
+import type { AppUserRole, Language } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   language: Language;
   onLanguageChange: (lang: Language) => void;
   activeView: 'home' | 'admin';
   onNavigateView: (view: 'home' | 'admin', sectionId?: string) => void;
+  userRole: AppUserRole;
   t: TranslationBundle;
 }
 
@@ -15,11 +17,12 @@ export function Header({
   onLanguageChange,
   activeView,
   onNavigateView,
+  userRole,
   t,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 h-14 bg-red-700 text-white border-b border-red-800">
-      <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+      <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-6">
         <button
           type="button"
           onClick={() => onNavigateView('home', 'sos-section')}
@@ -31,7 +34,7 @@ export function Header({
           <span>Doctor Dubang</span>
         </button>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-red-100">
+        <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-red-100">
           <button
             type="button"
             onClick={() => onNavigateView('home', 'sos-section')}
@@ -74,6 +77,33 @@ export function Header({
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
+          <button
+            type="button"
+            onClick={() => onNavigateView('admin')}
+            className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              userRole === 'owner'
+                ? 'bg-emerald-900/80 border-emerald-400/60 text-emerald-50 hover:bg-emerald-900'
+                : userRole === 'admin'
+                  ? 'bg-indigo-900/80 border-indigo-300/50 text-indigo-50 hover:bg-indigo-900'
+                  : 'bg-red-800 hover:bg-red-900 border-red-600 text-red-50'
+            }`}
+            title={t.navAdmin}
+          >
+            {userRole === 'owner' || userRole === 'admin' ? (
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {userRole === 'owner'
+                ? t.ownerBadge
+                : userRole === 'admin'
+                  ? t.adminBadge
+                  : t.ownerLoginBtn}
+            </span>
+          </button>
+
           <Globe className="w-4 h-4 text-red-100 hidden sm:block shrink-0" aria-hidden="true" />
           <label htmlFor="langSelect" className="sr-only">
             Language
@@ -82,7 +112,7 @@ export function Header({
             id="langSelect"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value as Language)}
-            className="min-h-[40px] bg-red-800 hover:bg-red-900 text-white text-sm font-medium rounded-lg px-3 py-1.5 border border-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+            className="min-h-[40px] bg-red-800 hover:bg-red-900 text-white text-sm font-medium rounded-lg px-2.5 sm:px-3 py-1.5 border border-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
           >
             <option value="gu">ગુજરાતી (Gujarati)</option>
             <option value="hi">हिन्दी (Hindi)</option>
@@ -94,3 +124,4 @@ export function Header({
     </header>
   );
 }
+

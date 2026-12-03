@@ -4,14 +4,19 @@ import {
   CheckCircle2,
   Edit3,
   Hospital,
+  KeyRound,
   LogIn,
   LogOut,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  UserCheck,
+  UserMinus,
+  Users,
 } from 'lucide-react';
 import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
@@ -24,6 +29,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import {
   auth,
@@ -33,18 +39,27 @@ import {
   OperationType,
 } from '../firebase';
 import type {
+  AdminRecord,
+  AppUserRole,
   DispatchStatus,
   EmergencyDispatchRecord,
   HospitalCategory,
   HospitalItem,
   Language,
+  OwnerSessionInfo,
+  UserProfileRecord,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
 import { trackEvent } from '../utils/analytics';
 
 interface AdminPanelProps {
+  authReady: boolean;
   currentUser: User | null;
+  userRole: AppUserRole;
+  isOwner: boolean;
   isAdmin: boolean;
+  ownerSessionInfo: OwnerSessionInfo | null;
+  onVerifyOwnerServer: () => Promise<OwnerSessionInfo | null>;
   language: Language;
   onBackHome: () => void;
   t: TranslationBundle;
@@ -83,20 +98,29 @@ const EMPTY_FORM: HospitalFormState = {
 };
 
 export function AdminPanel({
+  authReady,
   currentUser,
+  userRole,
+  isOwner,
   isAdmin,
+  ownerSessionInfo,
+  onVerifyOwnerServer,
   language,
   onBackHome,
   t,
 }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<'dispatches' | 'hospitals'>('dispatches');
+  const [activeTab, setActiveTab] = useState<'dispatches' | 'hospitals' | 'owner'>('dispatches');
   const [dispatches, setDispatches] = useState<EmergencyDispatchRecord[]>([]);
   const [hospitals, setHospitals] = useState<HospitalItem[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<UserProfileRecord[]>([]);
+  const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
+
   const [authError, setAuthError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isVerifyingServer, setIsVerifyingServer] = useState(false);
 
-  // Google Places Import search inside Admin Panel
+  // Google Places Import search inside Owner / Admin Panel
   const [googleSearch, setGoogleSearch] = useState('');
   const [googleResults, setGoogleResults] = useState<HospitalItem[]>([]);
   const [isSearchingGoogle, setIsSearchingGoogle] = useState(false);
@@ -105,17 +129,28 @@ export function AdminPanel({
   const [form, setForm] = useState<HospitalFormState>(EMPTY_FORM);
   const [isSavingHospital, setIsSavingHospital] = useState(false);
 
+  // Owner Manual Admin Grant Form
+  const [manualAdminUid, setManualAdminUid] = useState('');
+  const [manualAdminEmail, setManualAdminEmail] = useState('');
+  const [isUpdatingRole, setIsUpdatingRole] = useState(false);
+
   useEffect(() => {
-    if (!currentUser || !isAdmin) {
+    if (!authReady || !currentUser || !isAdmin) {
       setDispatches([]);
       setHospitals([]);
+      setRegisteredUsers([]);
+      setAdminRecords([]);
       return;
     }
 
-    const dispQuery = query(
-      collection(db, 'emergencyDispatches'),
-      orderBy('createdAt', 'desc')
-    );
+    const dispQuery = isOwner
+      ? query(collection(db, 'emergencyDispatches'), orderBy('createdAt', 'desc'))
+      : query(
+          collection(db, 'emergencyDispatches'),
+          where('userId', '==', currentUser.uid),
+          orderBy('createdAt', 'desc')
+        );
+
     const unsubDisp = onSnapshot(
       dispQuery,
       (snap) => {
@@ -134,7 +169,10 @@ export function AdminPanel({
       }
     );
 
-    const hospQuery = query(collection(db, 'hospitals'));
+    const hospQuery = isOwner
+      ? query(collection(db, 'hospitals'))
+      : query(collection(db, 'hospitals'), where('verified', '==', true));
+
     const unsubHosp = onSnapshot(
       hospQuery,
       (snap) => {
@@ -154,11 +192,54 @@ export function AdminPanel({
       }
     );
 
+    let unsubUsers = () => {};
+    let unsubAdmins = () => {};
+
+    if (isOwner) {
+      unsubUsers = onSnapshot(
+        query(collection(db, 'users')),
+        (snap) => {
+          const list: UserProfileRecord[] = [];
+          snap.forEach((docSnap) => {
+            list.push(docSnap.data() as UserProfileRecord);
+          });
+          setRegisteredUsers(list);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'users');
+          } catch {
+            setActionError('Permission denied or failed to load registered users.');
+          }
+        }
+      );
+
+      unsubAdmins = onSnapshot(
+        query(collection(db, 'admins')),
+        (snap) => {
+          const list: AdminRecord[] = [];
+          snap.forEach((docSnap) => {
+            list.push(docSnap.data() as AdminRecord);
+          });
+          setAdminRecords(list);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'admins');
+          } catch {
+            setActionError('Permission denied or failed to load admin records.');
+          }
+        }
+      );
+    }
+
     return () => {
       unsubDisp();
       unsubHosp();
+      unsubUsers();
+      unsubAdmins();
     };
-  }, [currentUser, isAdmin]);
+  }, [authReady, currentUser, isOwner, isAdmin]);
 
   const handleSignIn = async () => {
     setAuthError(null);
@@ -174,16 +255,41 @@ export function AdminPanel({
     await signOut(auth);
   };
 
+  const handleManualServerVerify = async () => {
+    setIsVerifyingServer(true);
+    setActionError(null);
+    try {
+      const verified = await onVerifyOwnerServer();
+      if (verified) {
+        setActionMsg(t.ownerSessionVerified);
+      } else {
+        setActionError('Server could not verify owner token. Try signing in again.');
+      }
+    } finally {
+      setIsVerifyingServer(false);
+    }
+  };
+
   const handleSearchGoogleForImport = async () => {
     const q = googleSearch.trim();
-    if (!q) return;
+    if (!q || !currentUser) return;
     setIsSearchingGoogle(true);
     setActionMsg(null);
     setActionError(null);
     try {
-      const res = await fetch('/api/hospitals/search', {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      let endpoint = '/api/hospitals/search';
+      if (isOwner) {
+        const token = await currentUser.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+        endpoint = '/api/owner/hospitals/import-search';
+      }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ query: q, language }),
       });
       const data = (await res.json()) as {
@@ -335,15 +441,17 @@ export function AdminPanel({
   };
 
   const handleDeleteHospital = async (hospitalId: string) => {
+    if (!isOwner) return;
     setActionError(null);
     const path = `hospitals/${hospitalId}`;
     try {
       await deleteDoc(doc(db, 'hospitals', hospitalId));
+      setActionMsg('Hospital record deleted by Owner.');
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.DELETE, path);
       } catch {
-        setActionError('Could not delete hospital record.');
+        setActionError('Could not delete hospital record. Owner permission required.');
       }
     }
   };
@@ -369,6 +477,96 @@ export function AdminPanel({
     }
   };
 
+  const handleDeleteDispatch = async (dispatchId: string) => {
+    if (!isOwner) return;
+    setActionError(null);
+    const path = `emergencyDispatches/${dispatchId}`;
+    try {
+      await deleteDoc(doc(db, 'emergencyDispatches', dispatchId));
+      setActionMsg('Dispatch log removed by Owner.');
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, path);
+      } catch {
+        setActionError('Could not delete dispatch log. Owner permission required.');
+      }
+    }
+  };
+
+  const handleGrantAdminRole = async (targetUid: string, targetEmail: string) => {
+    if (!currentUser || !isOwner) return;
+    const cleanUid = targetUid.trim();
+    const cleanEmail = targetEmail.trim();
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid) || cleanEmail.length < 3) {
+      setActionError('Valid Firebase UID (alphanumeric, _, -) and email are required.');
+      return;
+    }
+
+    setIsUpdatingRole(true);
+    setActionError(null);
+    setActionMsg(null);
+    try {
+      await setDoc(doc(db, 'admins', cleanUid), {
+        uid: cleanUid,
+        email: cleanEmail.slice(0, 256),
+        grantedBy: currentUser.uid,
+        createdAt: serverTimestamp(),
+      });
+
+      const userExists = registeredUsers.some((u) => u.uid === cleanUid);
+      if (userExists) {
+        await updateDoc(doc(db, 'users', cleanUid), {
+          role: 'admin',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      setManualAdminUid('');
+      setManualAdminEmail('');
+      setActionMsg(`Granted admin privileges to ${cleanEmail}.`);
+      trackEvent('owner_admin_granted', { role_action: 'grant' });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `admins/${cleanUid}`);
+      } catch {
+        setActionError('Failed to grant admin role.');
+      }
+    } finally {
+      setIsUpdatingRole(false);
+    }
+  };
+
+  const handleRevokeAdminRole = async (targetUid: string, targetEmail: string) => {
+    if (!currentUser || !isOwner || targetUid === currentUser.uid) return;
+    setIsUpdatingRole(true);
+    setActionError(null);
+    setActionMsg(null);
+    try {
+      await deleteDoc(doc(db, 'admins', targetUid));
+
+      const userExists = registeredUsers.some((u) => u.uid === targetUid);
+      if (userExists) {
+        await updateDoc(doc(db, 'users', targetUid), {
+          role: 'user',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      setActionMsg(`Revoked admin privileges from ${targetEmail}.`);
+      trackEvent('owner_admin_revoked', { role_action: 'revoke' });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `admins/${targetUid}`);
+      } catch {
+        setActionError('Failed to revoke admin role.');
+      }
+    } finally {
+      setIsUpdatingRole(false);
+    }
+  };
+
+  const adminUidSet = new Set(adminRecords.map((a) => a.uid));
+
   return (
     <div className="space-y-6">
       {/* Top Breadcrumb / Action Bar */}
@@ -382,10 +580,22 @@ export function AdminPanel({
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t.backToHome}</span>
           </button>
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
-            <ShieldCheck className="w-6 h-6 text-indigo-700 shrink-0" aria-hidden="true" />
-            <span>{t.adminTitle}</span>
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
+              <ShieldCheck className="w-6 h-6 text-indigo-700 shrink-0" aria-hidden="true" />
+              <span>{t.adminTitle}</span>
+            </h1>
+            {isOwner && (
+              <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-xs font-bold border border-emerald-300">
+                {t.ownerBadge}
+              </span>
+            )}
+            {!isOwner && isAdmin && (
+              <span className="px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-900 text-xs font-bold border border-indigo-300">
+                {t.adminBadge}
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">{t.adminSubtitle}</p>
         </div>
 
@@ -393,7 +603,9 @@ export function AdminPanel({
           {currentUser ? (
             <div className="flex items-center gap-3">
               <div className="text-right hidden sm:block">
-                <p className="text-[11px] text-slate-500">{t.signedInAs}</p>
+                <p className="text-[11px] text-slate-500">
+                  {t.signedInAs} ({userRole})
+                </p>
                 <p className="text-xs font-semibold text-slate-900">
                   {currentUser.email}
                 </p>
@@ -429,35 +641,112 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* Auth / Role Gate */}
-      {!currentUser || !isAdmin ? (
-        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm text-center space-y-4">
+      {/* Owner & Admin Authentication Gate */}
+      {!authReady ? (
+        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm text-center text-sm text-slate-600">
+          Verifying authentication session...
+        </div>
+      ) : !currentUser || !isAdmin ? (
+        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm text-center space-y-4 max-w-xl mx-auto">
           <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+            {currentUser ? (
+              <ShieldAlert className="w-6 h-6 text-red-600" aria-hidden="true" />
+            ) : (
+              <KeyRound className="w-6 h-6" aria-hidden="true" />
+            )}
           </div>
           <h2 className="font-display text-lg font-bold text-slate-900">
             {t.adminAccessRequired}
           </h2>
-          {currentUser && (
-            <p className="text-xs text-slate-600">
-              {t.signedInAs} <span className="font-semibold">{currentUser.email}</span>
-            </p>
-          )}
-          {!currentUser && (
-            <button
-              type="button"
-              onClick={() => void handleSignIn()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" aria-hidden="true" />
-              <span>{t.signInGoogle}</span>
-            </button>
+
+          {currentUser ? (
+            <div className="space-y-4">
+              <p className="text-xs sm:text-sm text-red-700 font-medium">
+                {t.unauthorizedOwnerNotice}
+              </p>
+              <p className="text-xs text-slate-600">
+                {t.signedInAs}{' '}
+                <span className="font-semibold text-slate-900">
+                  {currentUser.email}
+                </span>{' '}
+                ({userRole})
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleSignIn()}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.switchGoogleAccount}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.signOutBtn}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <p className="text-xs sm:text-sm text-slate-600">
+                {t.ownerAccessOnlyNote}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleSignIn()}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>{t.signInGoogle}</span>
+              </button>
+            </div>
           )}
         </div>
       ) : (
         <div className="space-y-6">
+          {/* Owner Server-Verification Strip */}
+          {isOwner && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-emerald-950">
+                    {ownerSessionInfo?.verified
+                      ? t.ownerSessionVerified
+                      : t.ownerSessionPending}
+                  </p>
+                  <p className="text-[11px] text-emerald-800">
+                    {currentUser.email}
+                    {ownerSessionInfo?.projectId
+                      ? ` · ${ownerSessionInfo.projectId}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              {!ownerSessionInfo?.verified && (
+                <button
+                  type="button"
+                  onClick={() => void handleManualServerVerify()}
+                  disabled={isVerifyingServer}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isVerifyingServer ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{t.verifyServerSessionBtn}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Segmented Tabs */}
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('dispatches')}
@@ -488,6 +777,23 @@ export function AdminPanel({
                 ({hospitals.length})
               </span>
             </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('owner')}
+                className={`min-h-[40px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                  activeTab === 'owner'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Users className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+                <span>{t.ownerAccessTab}</span>
+                <span className="font-mono tabular-nums text-xs text-slate-500">
+                  ({adminRecords.length})
+                </span>
+              </button>
+            )}
           </div>
 
           {actionError && (
@@ -507,9 +813,18 @@ export function AdminPanel({
           )}
 
           {actionMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs font-semibold text-emerald-900 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{actionMsg}</span>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs font-semibold text-emerald-900 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{actionMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionMsg(null)}
+                className="font-bold hover:underline cursor-pointer"
+              >
+                ×
+              </button>
             </div>
           )}
 
@@ -563,6 +878,16 @@ export function AdminPanel({
                             </option>
                             <option value="resolved">{t.statusResolved}</option>
                           </select>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteDispatch(d.id)}
+                              aria-label={t.deleteBtn}
+                              className="min-h-[36px] min-w-[36px] rounded-lg bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -880,17 +1205,201 @@ export function AdminPanel({
                           >
                             <Edit3 className="w-4 h-4" aria-hidden="true" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteHospital(h.id)}
-                            aria-label={t.deleteBtn}
-                            className="min-h-[36px] min-w-[36px] rounded-lg bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteHospital(h.id)}
+                              aria-label={t.deleteBtn}
+                              className="min-h-[36px] min-w-[36px] rounded-lg bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: OWNER ACCESS CONTROL (Owner-Only) */}
+          {activeTab === 'owner' && isOwner && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left: Manual Grant by UID + Owner Safeguards */}
+              <div className="lg:col-span-5 space-y-6">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleGrantAdminRole(manualAdminUid, manualAdminEmail);
+                  }}
+                  className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3"
+                >
+                  <h2 className="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+                    <span>{t.addAdminManualTitle}</span>
+                  </h2>
+                  <p className="text-xs text-slate-600">{t.ownerAccessOnlyNote}</p>
+
+                  <div className="space-y-2.5 text-xs">
+                    <input
+                      type="text"
+                      required
+                      value={manualAdminUid}
+                      onChange={(e) => setManualAdminUid(e.target.value)}
+                      placeholder={t.adminUidPlaceholder}
+                      className="w-full min-h-[40px] border border-slate-300 rounded-xl px-3 text-sm font-mono"
+                    />
+                    <input
+                      type="email"
+                      required
+                      value={manualAdminEmail}
+                      onChange={(e) => setManualAdminEmail(e.target.value)}
+                      placeholder={t.adminEmailPlaceholder}
+                      className="w-full min-h-[40px] border border-slate-300 rounded-xl px-3 text-sm"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isUpdatingRole}
+                    className="w-full min-h-[42px] bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <UserCheck className="w-4 h-4" aria-hidden="true" />
+                    <span>{t.grantAdminBtn}</span>
+                  </button>
+                </form>
+
+                {/* Active Admin Allowlist */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                    <h3 className="font-display font-bold text-sm text-slate-900">
+                      {t.adminBadge} Allowlist
+                    </h3>
+                    <span className="text-xs font-mono tabular-nums text-slate-500">
+                      {adminRecords.length}
+                    </span>
+                  </div>
+                  {adminRecords.length === 0 ? (
+                    <div className="p-5 text-xs text-slate-500">
+                      No delegated admins added yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-200">
+                      {adminRecords.map((adminRec) => (
+                        <div
+                          key={adminRec.uid}
+                          className="p-4 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {adminRec.email}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-500 truncate">
+                              {adminRec.uid}
+                            </p>
+                          </div>
+                          {adminRec.uid !== currentUser.uid && (
+                            <button
+                              type="button"
+                              disabled={isUpdatingRole}
+                              onClick={() =>
+                                void handleRevokeAdminRole(adminRec.uid, adminRec.email)
+                              }
+                              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t.revokeAdminBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: Registered Users Directory */}
+              <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                  <h3 className="font-display font-bold text-sm text-slate-900">
+                    {t.userDirectoryTitle}
+                  </h3>
+                  <span className="text-xs font-mono tabular-nums text-slate-500">
+                    {registeredUsers.length}
+                  </span>
+                </div>
+
+                {registeredUsers.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    No registered users synced yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200">
+                    {registeredUsers.map((u) => {
+                      const isTargetOwner =
+                        u.role === 'owner' || u.uid === currentUser.uid;
+                      const hasAdminAccess = adminUidSet.has(u.uid) || u.role === 'admin';
+
+                      return (
+                        <div
+                          key={u.uid}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="font-display font-bold text-sm text-slate-900 truncate">
+                                {u.displayName || 'User'}
+                              </p>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
+                                  u.role === 'owner'
+                                    ? 'bg-emerald-100 text-emerald-900'
+                                    : hasAdminAccess
+                                      ? 'bg-indigo-100 text-indigo-900'
+                                      : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {hasAdminAccess && u.role !== 'owner' ? 'admin' : u.role}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 truncate mt-0.5">
+                              {u.email}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-400 truncate">
+                              UID: {u.uid}
+                            </p>
+                          </div>
+
+                          {!isTargetOwner && (
+                            <div className="shrink-0">
+                              {hasAdminAccess ? (
+                                <button
+                                  type="button"
+                                  disabled={isUpdatingRole}
+                                  onClick={() => void handleRevokeAdminRole(u.uid, u.email)}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>{t.revokeAdminBtn}</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isUpdatingRole}
+                                  onClick={() => void handleGrantAdminRole(u.uid, u.email)}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>{t.grantAdminBtn}</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

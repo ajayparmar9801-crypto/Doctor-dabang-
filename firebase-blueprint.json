@@ -23,7 +23,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["user", "admin"]
+          "enum": ["user", "admin", "owner"]
         },
         "createdAt": {
           "type": "string",
@@ -35,6 +35,33 @@
         }
       },
       "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "OwnerRecord": {
+      "title": "OwnerRecord",
+      "description": "Verified application owner identity record keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
     },
     "AdminRecord": {
       "title": "AdminRecord",
@@ -254,6 +281,10 @@
     }
   },
   "firestore": {
+    "/owners/{userId}": {
+      "schema": { "$ref": "#/entities/OwnerRecord" },
+      "description": "Application owner allowlist and verification records keyed by UID."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profile records with strict PII isolation and non-escalatable role."

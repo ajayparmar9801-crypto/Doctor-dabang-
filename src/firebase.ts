@@ -7,8 +7,14 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'ajayparmar9801@gmail.com';
+export const BOOTSTRAPPED_OWNER_EMAIL = 'ajayparmar9801@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = BOOTSTRAPPED_OWNER_EMAIL;
+
+export function isBootstrappedOwnerEmail(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === BOOTSTRAPPED_OWNER_EMAIL;
+}
 
 export enum OperationType {
   CREATE = 'create',

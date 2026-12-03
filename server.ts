@@ -1,5 +1,7 @@
 import 'dotenv/config';
-import express from 'express';
+import crypto from 'crypto';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,6 +44,202 @@ function getPrivateMapsApiKey(): string {
 
 function redactSecrets(text: string): string {
   return text.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]');
+}
+
+interface FirebaseAppletConfigFile {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseAppletConfig(): FirebaseAppletConfigFile {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirebaseAppletConfigFile;
+    }
+  } catch {
+    // Fallback below
+  }
+  return {};
+}
+
+const FIREBASE_CONFIG = loadFirebaseAppletConfig();
+const FIREBASE_PROJECT_ID = FIREBASE_CONFIG.projectId?.trim() || '';
+const DEFAULT_OWNER_EMAIL = 'ajayparmar9801@gmail.com';
+
+function getConfiguredOwnerEmail(): string {
+  return (process.env.OWNER_EMAIL?.trim() || DEFAULT_OWNER_EMAIL).toLowerCase();
+}
+
+interface CertCache {
+  certs: Record<string, string>;
+  expiresAt: number;
+}
+
+let firebaseCertCache: CertCache | null = null;
+
+async function fetchFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && firebaseCertCache && now < firebaseCertCache.expiresAt) {
+    return firebaseCertCache.certs;
+  }
+
+  const resp = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!resp.ok) {
+    throw new Error('UNABLE_TO_FETCH_FIREBASE_CERTS');
+  }
+
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) : 300;
+  firebaseCertCache = {
+    certs,
+    expiresAt: now + maxAgeSec * 1000,
+  };
+  return certs;
+}
+
+function decodeBase64UrlJson<T>(segment: string): T {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as T;
+}
+
+interface VerifiedFirebaseUser {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  name?: string;
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseUser> {
+  if (!FIREBASE_PROJECT_ID || FIREBASE_PROJECT_ID === 'remixed-project-id') {
+    throw new Error('FIREBASE_PROJECT_NOT_CONFIGURED');
+  }
+
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('INVALID_TOKEN_FORMAT');
+  }
+
+  const [headerSeg, payloadSeg, sigSeg] = parts;
+  const header = decodeBase64UrlJson<{ alg?: string; kid?: string }>(headerSeg);
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('INVALID_TOKEN_HEADER');
+  }
+
+  let certs = await fetchFirebasePublicCerts(false);
+  let pem = certs[header.kid];
+  if (!pem) {
+    certs = await fetchFirebasePublicCerts(true);
+    pem = certs[header.kid];
+  }
+  if (!pem) {
+    throw new Error('UNKNOWN_TOKEN_KEY');
+  }
+
+  const sigNorm = sigSeg.replace(/-/g, '+').replace(/_/g, '/');
+  const sigBuf = Buffer.from(sigNorm + '='.repeat((4 - (sigNorm.length % 4)) % 4), 'base64');
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerSeg}.${payloadSeg}`);
+  verifier.end();
+  if (!verifier.verify(pem, sigBuf)) {
+    throw new Error('INVALID_TOKEN_SIGNATURE');
+  }
+
+  const payload = decodeBase64UrlJson<{
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    auth_time?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  }>(payloadSeg);
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== FIREBASE_PROJECT_ID) {
+    throw new Error('INVALID_TOKEN_AUDIENCE');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) {
+    throw new Error('INVALID_TOKEN_ISSUER');
+  }
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0 || payload.sub.length > 128) {
+    throw new Error('INVALID_TOKEN_SUBJECT');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('TOKEN_EXPIRED');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('INVALID_TOKEN_IAT');
+  }
+  if (typeof payload.auth_time !== 'number' || payload.auth_time > nowSec + 300) {
+    throw new Error('INVALID_TOKEN_AUTH_TIME');
+  }
+  if (payload.email_verified !== true || typeof payload.email !== 'string') {
+    throw new Error('EMAIL_NOT_VERIFIED');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email,
+    emailVerified: true,
+    name: payload.name,
+  };
+}
+
+interface OwnerAuthenticatedRequest extends Request {
+  ownerAuth?: VerifiedFirebaseUser;
+}
+
+async function requireOwnerAuth(
+  req: OwnerAuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({
+        verified: false,
+        error: 'Owner authentication token is required.',
+      });
+      return;
+    }
+
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (!token) {
+      res.status(401).json({
+        verified: false,
+        error: 'Owner authentication token is empty.',
+      });
+      return;
+    }
+
+    const verifiedUser = await verifyFirebaseIdToken(token);
+    if (verifiedUser.email.toLowerCase() !== getConfiguredOwnerEmail()) {
+      res.status(403).json({
+        verified: false,
+        error: 'Access denied. Only the verified application owner can access this resource.',
+      });
+      return;
+    }
+
+    req.ownerAuth = verifiedUser;
+    next();
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'AUTH_FAILED';
+    const status = code === 'EMAIL_NOT_VERIFIED' ? 403 : 401;
+    res.status(status).json({
+      verified: false,
+      error: 'Unable to verify owner session. Please sign in again with the owner Google account.',
+    });
+  }
 }
 
 type SupportedLanguage = 'gu' | 'hi' | 'en' | 'es';
@@ -327,6 +525,24 @@ async function startServer() {
     });
   });
 
+  app.get('/api/owner/session', requireOwnerAuth, (req: OwnerAuthenticatedRequest, res) => {
+    const owner = req.ownerAuth!;
+    res.json({
+      verified: true,
+      role: 'owner',
+      uid: owner.uid,
+      email: owner.email,
+      projectId: FIREBASE_PROJECT_ID,
+      firestoreDatabaseId: FIREBASE_CONFIG.firestoreDatabaseId || '(default)',
+      services: {
+        aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        mapsConfigured: Boolean(getPrivateMapsApiKey()),
+        analyticsContainerId: 'GTM-T4X7D7GG',
+      },
+      verifiedAt: new Date().toISOString(),
+    });
+  });
+
   app.post('/api/hospitals/nearby', async (req, res) => {
     try {
       const apiKey = getPrivateMapsApiKey();
@@ -443,17 +659,109 @@ async function startServer() {
     }
   });
 
-  app.post('/api/hospitals/search', async (req, res) => {
-    try {
-      const apiKey = getPrivateMapsApiKey();
-      if (!apiKey) {
-        res.status(503).json({
+  async function executePlacesTextSearch(params: {
+    query: string;
+    lat?: number;
+    lng?: number;
+    language: SupportedLanguage;
+  }) {
+    const apiKey = getPrivateMapsApiKey();
+    if (!apiKey) {
+      return {
+        status: 503,
+        payload: {
           keyIssue: true,
           error: 'Google Maps API key is not configured on the server.',
-        });
-        return;
-      }
+        },
+      };
+    }
 
+    const fieldMask = [
+      'places.id',
+      'places.displayName',
+      'places.formattedAddress',
+      'places.location',
+      'places.nationalPhoneNumber',
+      'places.internationalPhoneNumber',
+      'places.googleMapsUri',
+      'places.primaryType',
+      'places.currentOpeningHours',
+    ].join(',');
+
+    const bodyPayload: Record<string, unknown> = {
+      textQuery: `${params.query.trim()} hospital emergency health center`,
+      pageSize: 10,
+      languageCode: params.language,
+    };
+
+    if (typeof params.lat === 'number' && typeof params.lng === 'number') {
+      bodyPayload.locationBias = {
+        circle: {
+          center: { latitude: params.lat, longitude: params.lng },
+          radius: 25000.0,
+        },
+      };
+    }
+
+    const response = await fetch(
+      'https://places.googleapis.com/v1/places:searchText',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+          'X-Goog-FieldMask': fieldMask,
+        },
+        body: JSON.stringify(bodyPayload),
+      }
+    );
+
+    const data = (await response.json()) as {
+      places?: Array<{
+        id?: string;
+        displayName?: { text?: string };
+        formattedAddress?: string;
+        location?: { latitude?: number; longitude?: number };
+        nationalPhoneNumber?: string;
+        internationalPhoneNumber?: string;
+        googleMapsUri?: string;
+        primaryType?: string;
+        currentOpeningHours?: { openNow?: boolean };
+      }>;
+      error?: { status?: string; message?: string };
+    };
+
+    if (!response.ok) {
+      const mapped = formatMapsProxyError(response.status, data.error);
+      return { status: mapped.status, payload: mapped };
+    }
+
+    const hospitals = (data.places || [])
+      .filter((p) => p.location?.latitude !== undefined && p.location?.longitude !== undefined)
+      .map((p) => ({
+        id: p.id || `g-${Math.random().toString(36).slice(2, 10)}`,
+        placeId: p.id || '',
+        name: p.displayName?.text || 'Hospital',
+        category: p.primaryType === 'hospital' ? 'hospital' : 'health_center',
+        address: p.formattedAddress || 'Address unavailable',
+        phone: p.nationalPhoneNumber || p.internationalPhoneNumber || '',
+        lat: p.location!.latitude!,
+        lng: p.location!.longitude!,
+        emergency24x7: p.primaryType === 'hospital',
+        ambulanceAvailable: p.primaryType === 'hospital',
+        icuBedsAvailable: 0,
+        verified: false,
+        googleMapsUri: p.googleMapsUri || '',
+        source: 'google' as const,
+        isOpenNow: p.currentOpeningHours?.openNow,
+      }));
+
+    return { status: 200, payload: { hospitals } };
+  }
+
+  app.post('/api/hospitals/search', async (req, res) => {
+    try {
       const { query, lat, lng, language = 'en' } = req.body as {
         query?: string;
         lat?: number;
@@ -466,89 +774,33 @@ async function startServer() {
         return;
       }
 
-      const fieldMask = [
-        'places.id',
-        'places.displayName',
-        'places.formattedAddress',
-        'places.location',
-        'places.nationalPhoneNumber',
-        'places.internationalPhoneNumber',
-        'places.googleMapsUri',
-        'places.primaryType',
-        'places.currentOpeningHours',
-      ].join(',');
+      const result = await executePlacesTextSearch({ query, lat, lng, language });
+      res.status(result.status).json(result.payload);
+    } catch (err) {
+      res.status(500).json({
+        error: redactSecrets(
+          err instanceof Error ? err.message : 'Unable to search hospitals.'
+        ),
+      });
+    }
+  });
 
-      const bodyPayload: Record<string, unknown> = {
-        textQuery: `${query.trim()} hospital emergency health center`,
-        pageSize: 10,
-        languageCode: language,
+  app.post('/api/owner/hospitals/import-search', requireOwnerAuth, async (req, res) => {
+    try {
+      const { query, lat, lng, language = 'en' } = req.body as {
+        query?: string;
+        lat?: number;
+        lng?: number;
+        language?: SupportedLanguage;
       };
 
-      if (typeof lat === 'number' && typeof lng === 'number') {
-        bodyPayload.locationBias = {
-          circle: {
-            center: { latitude: lat, longitude: lng },
-            radius: 25000.0,
-          },
-        };
-      }
-
-      const response = await fetch(
-        'https://places.googleapis.com/v1/places:searchText',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': apiKey,
-            'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
-            'X-Goog-FieldMask': fieldMask,
-          },
-          body: JSON.stringify(bodyPayload),
-        }
-      );
-
-      const data = (await response.json()) as {
-        places?: Array<{
-          id?: string;
-          displayName?: { text?: string };
-          formattedAddress?: string;
-          location?: { latitude?: number; longitude?: number };
-          nationalPhoneNumber?: string;
-          internationalPhoneNumber?: string;
-          googleMapsUri?: string;
-          primaryType?: string;
-          currentOpeningHours?: { openNow?: boolean };
-        }>;
-        error?: { status?: string; message?: string };
-      };
-
-      if (!response.ok) {
-        const mapped = formatMapsProxyError(response.status, data.error);
-        res.status(mapped.status).json(mapped);
+      if (!query || !query.trim()) {
+        res.status(400).json({ error: 'Search query is required.' });
         return;
       }
 
-      const hospitals = (data.places || [])
-        .filter((p) => p.location?.latitude !== undefined && p.location?.longitude !== undefined)
-        .map((p) => ({
-          id: p.id || `g-${Math.random().toString(36).slice(2, 10)}`,
-          placeId: p.id || '',
-          name: p.displayName?.text || 'Hospital',
-          category: p.primaryType === 'hospital' ? 'hospital' : 'health_center',
-          address: p.formattedAddress || 'Address unavailable',
-          phone: p.nationalPhoneNumber || p.internationalPhoneNumber || '',
-          lat: p.location!.latitude!,
-          lng: p.location!.longitude!,
-          emergency24x7: p.primaryType === 'hospital',
-          ambulanceAvailable: p.primaryType === 'hospital',
-          icuBedsAvailable: 0,
-          verified: false,
-          googleMapsUri: p.googleMapsUri || '',
-          source: 'google' as const,
-          isOpenNow: p.currentOpeningHours?.openNow,
-        }));
-
-      res.json({ hospitals });
+      const result = await executePlacesTextSearch({ query, lat, lng, language });
+      res.status(result.status).json(result.payload);
     } catch (err) {
       res.status(500).json({
         error: redactSecrets(

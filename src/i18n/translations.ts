@@ -134,6 +134,22 @@ export interface TranslationBundle {
   statusDispatched: string;
   statusResolved: string;
   noDispatchesYet: string;
+  ownerBadge: string;
+  adminBadge: string;
+  ownerLoginBtn: string;
+  switchGoogleAccount: string;
+  ownerAccessTab: string;
+  ownerSessionVerified: string;
+  ownerSessionPending: string;
+  verifyServerSessionBtn: string;
+  grantAdminBtn: string;
+  revokeAdminBtn: string;
+  userDirectoryTitle: string;
+  addAdminManualTitle: string;
+  adminUidPlaceholder: string;
+  adminEmailPlaceholder: string;
+  ownerAccessOnlyNote: string;
+  unauthorizedOwnerNotice: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationBundle> = {
@@ -273,6 +289,22 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     statusDispatched: 'એમ્બ્યુલન્સ રવાના',
     statusResolved: 'પૂર્ણ',
     noDispatchesYet: 'હજી સુધી કોઈ AI ઇમરજન્સી ડિસ્પેચ એલર્ટ નથી.',
+    ownerBadge: 'ઓનર',
+    adminBadge: 'એડમિન',
+    ownerLoginBtn: 'ઓનર લૉગિન',
+    switchGoogleAccount: 'બીજું Google એકાઉન્ટ પસંદ કરો',
+    ownerAccessTab: 'ઓનર એક્સેસ કંટ્રોલ',
+    ownerSessionVerified: 'સર્વર-વેરિફાઇડ ઓનર સેશન',
+    ownerSessionPending: 'ઓનર ટોકન ચકાસણી બાકી',
+    verifyServerSessionBtn: 'સર્વર ટોકન ચકાસો',
+    grantAdminBtn: 'એડમિન બનાવો',
+    revokeAdminBtn: 'એડમિન હટાવો',
+    userDirectoryTitle: 'રજિસ્ટર્ડ યુઝર્સ અને રોલ',
+    addAdminManualTitle: 'UID દ્વારા એડમિન ઉમેરો',
+    adminUidPlaceholder: 'Firebase User UID',
+    adminEmailPlaceholder: 'એડમિન Google ઇમેઇલ',
+    ownerAccessOnlyNote: 'ફક્ત વેરિફાઇડ એપ ઓનર જ એડમિન રોલ આપી અથવા હટાવી શકે છે અને રેકોર્ડ ડિલીટ કરી શકે છે.',
+    unauthorizedOwnerNotice: 'આ Google એકાઉન્ટ પાસે ઓનર અથવા એડમિન પરવાનગી નથી.',
   },
   hi: {
     subtitle: 'मेडिकल SOS, Google अस्पताल मैप और AI प्राथमिक उपचार',
@@ -410,6 +442,22 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     statusDispatched: 'एम्बुलेंस रवाना',
     statusResolved: 'पूर्ण',
     noDispatchesYet: 'अभी तक कोई AI आपातकालीन डिस्पैच अलर्ट नहीं है।',
+    ownerBadge: 'ओनर',
+    adminBadge: 'एडमिन',
+    ownerLoginBtn: 'ओनर लॉगिन',
+    switchGoogleAccount: 'दूसरा Google अकाउंट चुनें',
+    ownerAccessTab: 'ओनर एक्सेस कंट्रोल',
+    ownerSessionVerified: 'सर्वर-सत्यापित ओनर सत्र',
+    ownerSessionPending: 'ओनर टोकन सत्यापन लंबित',
+    verifyServerSessionBtn: 'सर्वर टोकन सत्यापित करें',
+    grantAdminBtn: 'एडमिन बनाएं',
+    revokeAdminBtn: 'एडमिन हटाएं',
+    userDirectoryTitle: 'पंजीकृत उपयोगकर्ता और भूमिकाएँ',
+    addAdminManualTitle: 'UID द्वारा एडमिन जोड़ें',
+    adminUidPlaceholder: 'Firebase User UID',
+    adminEmailPlaceholder: 'एडमिन Google ईमेल',
+    ownerAccessOnlyNote: 'केवल सत्यापित ऐप ओनर ही एडमिन अधिकार दे या हटा सकता है और रिकॉर्ड हटा सकता है।',
+    unauthorizedOwnerNotice: 'इस Google अकाउंट के पास ओनर या एडमिन अनुमति नहीं है।',
   },
   en: {
     subtitle: 'Medical SOS, Google Hospital Map & AI First-Aid',
@@ -547,6 +595,22 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     statusDispatched: 'Ambulance Dispatched',
     statusResolved: 'Resolved',
     noDispatchesYet: 'No AI emergency dispatches logged yet.',
+    ownerBadge: 'Owner',
+    adminBadge: 'Admin',
+    ownerLoginBtn: 'Owner Sign In',
+    switchGoogleAccount: 'Switch Google Account',
+    ownerAccessTab: 'Owner Access Control',
+    ownerSessionVerified: 'Server-Verified Owner Session',
+    ownerSessionPending: 'Server Token Verification Pending',
+    verifyServerSessionBtn: 'Verify Server Token',
+    grantAdminBtn: 'Grant Admin',
+    revokeAdminBtn: 'Revoke Admin',
+    userDirectoryTitle: 'Registered Users & Roles',
+    addAdminManualTitle: 'Grant Admin by UID',
+    adminUidPlaceholder: 'Firebase User UID',
+    adminEmailPlaceholder: 'Admin Google Email',
+    ownerAccessOnlyNote: 'Only the verified app owner can grant/revoke admin roles and permanently delete hospital or dispatch records.',
+    unauthorizedOwnerNotice: 'This signed-in Google account does not have Owner or Admin privileges.',
   },
   es: {
     subtitle: 'SOS Médico, Mapa de Hospitales Google y Primeros Auxilios IA',
@@ -684,5 +748,21 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     statusDispatched: 'Ambulancia en Camino',
     statusResolved: 'Resuelto',
     noDispatchesYet: 'Aún no hay alertas de emergencia IA registradas.',
+    ownerBadge: 'Propietario',
+    adminBadge: 'Admin',
+    ownerLoginBtn: 'Acceso Propietario',
+    switchGoogleAccount: 'Cambiar Cuenta de Google',
+    ownerAccessTab: 'Control de Acceso Propietario',
+    ownerSessionVerified: 'Sesión de Propietario Verificada',
+    ownerSessionPending: 'Verificación de Token Pendiente',
+    verifyServerSessionBtn: 'Verificar Token del Servidor',
+    grantAdminBtn: 'Dar Admin',
+    revokeAdminBtn: 'Revocar Admin',
+    userDirectoryTitle: 'Usuarios y Roles Registrados',
+    addAdminManualTitle: 'Asignar Admin por UID',
+    adminUidPlaceholder: 'UID de Usuario Firebase',
+    adminEmailPlaceholder: 'Correo Google del Admin',
+    ownerAccessOnlyNote: 'Solo el propietario verificado de la app puede asignar o revocar administradores y eliminar registros.',
+    unauthorizedOwnerNotice: 'Esta cuenta de Google no tiene permisos de Propietario o Administrador.',
   },
 };

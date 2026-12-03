@@ -80,3 +80,37 @@ export interface EmergencyDispatchRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export type AppUserRole = 'guest' | 'user' | 'admin' | 'owner';
+
+export interface UserProfileRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'user' | 'admin' | 'owner';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  grantedBy: string;
+  createdAt?: unknown;
+}
+
+export interface OwnerSessionInfo {
+  verified: boolean;
+  role: 'owner';
+  uid: string;
+  email: string;
+  projectId: string;
+  firestoreDatabaseId: string;
+  services: {
+    aiConfigured: boolean;
+    mapsConfigured: boolean;
+    analyticsContainerId: string;
+  };
+  verifiedAt: string;
+}
+
