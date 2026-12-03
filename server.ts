@@ -34,6 +34,22 @@ function getAiClient(): GoogleGenAI {
   });
 }
 
+function getTtsAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error('MISSING_GEMINI_API_KEY');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 function getPrivateMapsApiKey(): string {
   return (
     process.env.GOOGLE_MAPS_API_KEY?.trim() ||
@@ -987,9 +1003,9 @@ async function startServer() {
       }
 
       const cleanText = text.replace(/[*#_`]/g, '').trim().slice(0, 1200);
-      const ai = getAiClient();
+      const ttsAi = getTtsAiClient();
       const response = await runWithGeminiFallback(() =>
-        ai.models.generateContent({
+        ttsAi.models.generateContent({
           model: 'gemini-3.8-flash-lite-tts',
           contents: [
             {

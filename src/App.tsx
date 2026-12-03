@@ -30,6 +30,7 @@ import { MobileBottomBar } from './components/MobileBottomBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TRANSLATIONS } from './i18n/translations';
+import { fetchApiJson } from './utils/api';
 import { initGoogleAnalytics, trackEvent, trackPageView } from './utils/analytics';
 import type {
   AppUserRole,
@@ -106,23 +107,21 @@ export default function App() {
   const verifyOwnerWithServer = useCallback(async (user: User): Promise<OwnerSessionInfo | null> => {
     try {
       const token = await user.getIdToken();
-      const res = await fetch('/api/owner/session', {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (!res.ok) {
+      const result = await fetchApiJson<OwnerSessionInfo & Record<string, unknown>>(
+        '/api/owner/session',
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      if (!result.ok || !result.data || !result.data.verified) {
         setOwnerSessionInfo(null);
         return null;
       }
-      const data = (await res.json()) as OwnerSessionInfo;
-      if (data.verified) {
-        setOwnerSessionInfo(data);
-        return data;
-      }
-      setOwnerSessionInfo(null);
-      return null;
+      setOwnerSessionInfo(result.data);
+      return result.data;
     } catch {
       setOwnerSessionInfo(null);
       return null;
@@ -256,6 +255,7 @@ export default function App() {
 
   // Verified hospitals listener (public read when verified == true)
   useEffect(() => {
+    if (!authReady) return;
     const q = query(
       collection(db, 'hospitals'),
       where('verified', '==', true)
@@ -271,6 +271,10 @@ export default function App() {
         setVerifiedHospitals(list);
       },
       (err) => {
+        const errCode = (err as { code?: string })?.code;
+        if (errCode === 'unavailable') {
+          return;
+        }
         try {
           handleFirestoreError(err, OperationType.LIST, 'hospitals');
         } catch {
@@ -282,7 +286,7 @@ export default function App() {
     );
 
     return () => unsub();
-  }, []);
+  }, [authReady]);
 
   const handleSaveMedicalId = (updated: MedicalID) => {
     setMedicalId(updated);
@@ -395,7 +399,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pb-20 md:pb-8">
+      <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 flex flex-col pb-20 md:pb-8">
         {mapsQuotaExceeded && (
           <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
             <span>
@@ -444,7 +448,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+        <main className="flex-1 w-full min-w-0 max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
           {activeView === 'admin' ? (
             <AdminPanel
               authReady={authReady}
@@ -473,7 +477,7 @@ export default function App() {
               <AllFeaturesGrid t={t} onSelectFeature={handleSelectFeature} />
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 space-y-6">
+                <div className="lg:col-span-5 min-w-0 space-y-6">
                   <EmergencySosPanel
                     location={location}
                     onTriggerSOS={handleTriggerSOS}
@@ -487,7 +491,7 @@ export default function App() {
                   />
                 </div>
 
-                <div className="lg:col-span-7 space-y-6">
+                <div className="lg:col-span-7 min-w-0 space-y-6">
                   <DoctorDubangAssistant
                     language={language}
                     medicalId={medicalId}

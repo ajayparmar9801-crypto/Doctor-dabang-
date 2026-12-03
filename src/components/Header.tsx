@@ -22,11 +22,11 @@ export function Header({
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 h-14 bg-red-700 text-white border-b border-red-800">
-      <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
         <button
           type="button"
           onClick={() => onNavigateView('home', 'sos-section')}
-          className="flex items-center gap-2.5 font-display font-bold text-lg tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
+          className="flex items-center gap-2 font-display font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
         >
           <span className="w-7 h-7 rounded-lg bg-white text-red-700 flex items-center justify-center shrink-0">
             <Cross className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
@@ -76,12 +76,12 @@ export function Header({
           </button>
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
           <PWAInstallButton />
           <button
             type="button"
             onClick={() => onNavigateView('admin')}
-            className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               userRole === 'owner'
                 ? 'bg-emerald-900/80 border-emerald-400/60 text-emerald-50 hover:bg-emerald-900'
                 : userRole === 'admin'
@@ -112,7 +112,7 @@ export function Header({
             id="langSelect"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value as Language)}
-            className="min-h-[40px] bg-red-800 hover:bg-red-900 text-white text-sm font-medium rounded-lg px-2.5 sm:px-3 py-1.5 border border-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+            className="min-h-[38px] sm:min-h-[40px] max-w-[120px] sm:max-w-none bg-red-800 hover:bg-red-900 text-white text-xs sm:text-sm font-medium rounded-lg px-2 sm:px-3 py-1.5 border border-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer truncate"
           >
             <option value="gu">ગુજરાતી (Gujarati)</option>
             <option value="hi">हिन्दी (Hindi)</option>

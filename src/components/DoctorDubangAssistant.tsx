@@ -17,6 +17,7 @@ import type {
   QuickSymptom,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { fetchApiJson } from '../utils/api';
 import { trackEvent } from '../utils/analytics';
 
 interface DoctorDubangAssistantProps {
@@ -179,19 +180,19 @@ export function DoctorDubangAssistant({
     setPlayingMsgId(msgId);
     trackEvent('ai_tts_played', { app_language: language });
     try {
-      const res = await fetch('/api/first-aid/tts', {
+      const result = await fetchApiJson<{
+        audioBase64?: string;
+        mimeType?: string;
+        error?: string;
+      }>('/api/first-aid/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, language }),
       });
-      const data = (await res.json()) as {
-        audioBase64?: string;
-        mimeType?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.audioBase64) {
-        throw new Error(data.error || 'Could not generate voice audio.');
+      if (!result.ok || !result.data?.audioBase64) {
+        throw new Error(result.error || 'Could not generate voice audio.');
       }
+      const data = result.data;
 
       const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`);
       audioElRef.current = audio;
@@ -239,26 +240,29 @@ export function DoctorDubangAssistant({
         : undefined;
 
     try {
-      const res = await fetch('/api/first-aid/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          history: messages.map((m) => ({ role: m.role, text: m.text })),
-          language,
-          medicalId,
-          locationText,
-        }),
-      });
-      const data = (await res.json()) as { reply?: string; error?: string };
-      if (!res.ok || !data.reply) {
-        throw new Error(data.error || 'Unable to get first-aid guidance.');
+      const result = await fetchApiJson<{ reply?: string; error?: string }>(
+        '/api/first-aid/chat',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: trimmed,
+            history: messages.map((m) => ({ role: m.role, text: m.text })),
+            language,
+            medicalId,
+            locationText,
+          }),
+        }
+      );
+      const reply = result.data?.reply;
+      if (!result.ok || !reply) {
+        throw new Error(result.error || 'Unable to get first-aid guidance.');
       }
 
       const botMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        text: data.reply,
+        text: reply,
         timestamp: formatTime(),
       };
       setMessages((prev) => [...prev, botMsg]);
@@ -327,19 +331,23 @@ export function DoctorDubangAssistant({
             reader.readAsDataURL(blob);
           });
 
-          const res = await fetch('/api/first-aid/transcribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64: base64Audio,
-              mimeType,
-              language,
-            }),
-          });
-          const data = (await res.json()) as { transcript?: string; error?: string };
-          if (!res.ok) throw new Error(data.error || 'Transcription failed.');
-          if (data.transcript?.trim()) {
-            await sendMessage(data.transcript.trim(), 'voice_clip');
+          const result = await fetchApiJson<{ transcript?: string; error?: string }>(
+            '/api/first-aid/transcribe',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                audioBase64: base64Audio,
+                mimeType,
+                language,
+              }),
+            }
+          );
+          if (!result.ok || !result.data) {
+            throw new Error(result.error || 'Transcription failed.');
+          }
+          if (result.data.transcript?.trim()) {
+            await sendMessage(result.data.transcript.trim(), 'voice_clip');
           }
         } catch (err) {
           setErrorText(

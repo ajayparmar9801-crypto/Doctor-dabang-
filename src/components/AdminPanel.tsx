@@ -50,6 +50,7 @@ import type {
   UserProfileRecord,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { fetchApiJson } from '../utils/api';
 import { trackEvent } from '../utils/analytics';
 
 interface AdminPanelProps {
@@ -147,8 +148,7 @@ export function AdminPanel({
       ? query(collection(db, 'emergencyDispatches'), orderBy('createdAt', 'desc'))
       : query(
           collection(db, 'emergencyDispatches'),
-          where('userId', '==', currentUser.uid),
-          orderBy('createdAt', 'desc')
+          where('userId', '==', currentUser.uid)
         );
 
     const unsubDisp = onSnapshot(
@@ -158,9 +158,15 @@ export function AdminPanel({
         snap.forEach((docSnap) => {
           list.push(docSnap.data() as EmergencyDispatchRecord);
         });
+        list.sort((a, b) => {
+          const aSec = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+          const bSec = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+          return bSec - aSec;
+        });
         setDispatches(list);
       },
       (err) => {
+        if ((err as { code?: string })?.code === 'unavailable') return;
         try {
           handleFirestoreError(err, OperationType.LIST, 'emergencyDispatches');
         } catch {
@@ -287,22 +293,24 @@ export function AdminPanel({
         endpoint = '/api/owner/hospitals/import-search';
       }
 
-      const res = await fetch(endpoint, {
+      const result = await fetchApiJson<{
+        hospitals?: HospitalItem[];
+        error?: string;
+        quotaExceeded?: boolean;
+      }>(endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify({ query: q, language }),
       });
-      const data = (await res.json()) as {
-        hospitals?: HospitalItem[];
-        error?: string;
-        quotaExceeded?: boolean;
-      };
-      if (res.status === 429 || data.quotaExceeded) {
+
+      if (result.status === 429 || result.data?.quotaExceeded) {
         window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        throw new Error(data.error || 'Google Maps quota reached.');
+        throw new Error(result.error || 'Google Maps quota reached.');
       }
-      if (!res.ok) throw new Error(data.error || 'Search failed.');
-      setGoogleResults(data.hospitals || []);
+      if (!result.ok || !result.data) {
+        throw new Error(result.error || 'Search failed.');
+      }
+      setGoogleResults(result.data.hospitals || []);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Google search error.');
     } finally {

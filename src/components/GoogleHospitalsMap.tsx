@@ -28,6 +28,7 @@ import type {
   UrgencyLevel,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { fetchApiJson } from '../utils/api';
 import { trackEvent } from '../utils/analytics';
 
 interface GoogleHospitalsMapProps {
@@ -95,24 +96,23 @@ export function GoogleHospitalsMap({
       setIsLoading(true);
       setErrorMsg(null);
       try {
-        const res = await fetch('/api/hospitals/nearby', {
+        const result = await fetchApiJson<{
+          hospitals?: HospitalItem[];
+          error?: string;
+          quotaExceeded?: boolean;
+        }>('/api/hospitals/nearby', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ lat, lng, radius: 10000, language }),
         });
-        const data = (await res.json()) as {
-          hospitals?: HospitalItem[];
-          error?: string;
-          quotaExceeded?: boolean;
-        };
-        if (res.status === 429 || data.quotaExceeded) {
+        if (result.status === 429 || result.data?.quotaExceeded) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-          throw new Error(data.error || 'Google Maps Platform quota reached.');
+          throw new Error(result.error || 'Google Maps Platform quota reached.');
         }
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to load nearby hospitals.');
+        if (!result.ok || !result.data) {
+          throw new Error(result.error || 'Failed to load nearby hospitals.');
         }
-        const list = data.hospitals || [];
+        const list = result.data.hospitals || [];
         setGoogleHospitals(list);
         setMapCenter({ lat, lng });
         trackEvent('hospital_search', {
@@ -148,7 +148,11 @@ export function GoogleHospitalsMap({
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/hospitals/search', {
+      const result = await fetchApiJson<{
+        hospitals?: HospitalItem[];
+        error?: string;
+        quotaExceeded?: boolean;
+      }>('/api/hospitals/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -158,19 +162,14 @@ export function GoogleHospitalsMap({
           language,
         }),
       });
-      const data = (await res.json()) as {
-        hospitals?: HospitalItem[];
-        error?: string;
-        quotaExceeded?: boolean;
-      };
-      if (res.status === 429 || data.quotaExceeded) {
+      if (result.status === 429 || result.data?.quotaExceeded) {
         window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        throw new Error(data.error || 'Google Maps Platform quota reached.');
+        throw new Error(result.error || 'Google Maps Platform quota reached.');
       }
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to search hospitals.');
+      if (!result.ok || !result.data) {
+        throw new Error(result.error || 'Failed to search hospitals.');
       }
-      const list = data.hospitals || [];
+      const list = result.data.hospitals || [];
       setGoogleHospitals(list);
       trackEvent('hospital_search', {
         search_type: 'city_query',
@@ -258,7 +257,11 @@ export function GoogleHospitalsMap({
         symptomNote.trim() || 'Urgent medical emergency — immediate triage needed';
 
       try {
-        const res = await fetch('/api/emergency/ai-inform', {
+        const result = await fetchApiJson<{
+          dispatchBrief?: string;
+          urgencyLevel?: UrgencyLevel;
+          error?: string;
+        }>('/api/emergency/ai-inform', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -277,21 +280,17 @@ export function GoogleHospitalsMap({
           }),
         });
 
-        const data = (await res.json()) as {
-          dispatchBrief?: string;
-          urgencyLevel?: UrgencyLevel;
-          error?: string;
-        };
-
-        if (!res.ok || !data.dispatchBrief) {
-          throw new Error(data.error || 'AI could not prepare hospital alert.');
+        const dispatchBrief = result.data?.dispatchBrief;
+        if (!result.ok || !dispatchBrief) {
+          throw new Error(result.error || 'AI could not prepare hospital alert.');
         }
 
+        const urgencyLevel = result.data?.urgencyLevel;
         const urgency: UrgencyLevel =
-          data.urgencyLevel === 'critical' ||
-          data.urgencyLevel === 'high' ||
-          data.urgencyLevel === 'moderate'
-            ? data.urgencyLevel
+          urgencyLevel === 'critical' ||
+          urgencyLevel === 'high' ||
+          urgencyLevel === 'moderate'
+            ? urgencyLevel
             : 'critical';
 
         let savedToAdmin = false;
@@ -312,7 +311,7 @@ export function GoogleHospitalsMap({
               allergies: (medicalId.allergies || '').slice(0, 300),
               emergencyContact: (medicalId.emergencyContact || '').slice(0, 40),
               symptomSummary: symptoms.slice(0, 500),
-              aiDispatchBrief: data.dispatchBrief.slice(0, 2000),
+              aiDispatchBrief: dispatchBrief.slice(0, 2000),
               urgencyLevel: urgency,
               hospitalId: chosen.id.slice(0, 128),
               hospitalName: chosen.name.slice(0, 160),
@@ -336,7 +335,7 @@ export function GoogleHospitalsMap({
 
         setInformResult({
           hospital: chosen,
-          dispatchBrief: data.dispatchBrief,
+          dispatchBrief,
           urgencyLevel: urgency,
           savedToAdmin,
         });

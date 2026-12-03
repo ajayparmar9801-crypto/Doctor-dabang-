@@ -7,7 +7,10 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({ immediate: true });
 }
 
-// Listen for server-reported Google Maps Platform quota exhaustion
+// Listen for Google Maps Platform auth/quota exhaustion
+(window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
+  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+};
 const origConsoleError = console.error;
 console.error = (...args: unknown[]) => {
   origConsoleError.apply(console, args);
