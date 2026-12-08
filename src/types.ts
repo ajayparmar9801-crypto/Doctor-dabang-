@@ -5,7 +5,24 @@ export interface MedicalID {
   bloodGroup: string;
   emergencyContact: string;
   allergies: string;
+  chronicConditions?: string;
   updatedAt?: string;
+}
+
+export interface FamilyEmergencyContact {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+export type MedicineTimeSlot = 'morning' | 'afternoon' | 'night';
+
+export interface MedicineReminderItem {
+  id: string;
+  name: string;
+  dosage: string;
+  timeSlot: MedicineTimeSlot;
+  lastTakenDate?: string;
 }
 
 export interface GeoLocationState {

@@ -30,6 +30,8 @@ import { AdminPanel } from './components/AdminPanel';
 import { MobileBottomBar } from './components/MobileBottomBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { OfflineFirstAidGuide } from './components/OfflineFirstAidGuide';
+import { MedicineTrackerCard } from './components/MedicineTrackerCard';
 import { TRANSLATIONS } from './i18n/translations';
 import { fetchApiJson } from './utils/api';
 import { initGoogleAnalytics, trackEvent, trackPageView } from './utils/analytics';
@@ -50,6 +52,7 @@ const DEFAULT_MEDICAL_ID: MedicalID = {
   bloodGroup: '',
   emergencyContact: '',
   allergies: '',
+  chronicConditions: '',
 };
 
 function loadInitialMedicalId(): MedicalID {
@@ -62,6 +65,7 @@ function loadInitialMedicalId(): MedicalID {
       bloodGroup: parsed.bloodGroup || '',
       emergencyContact: parsed.emergencyContact || '',
       allergies: parsed.allergies || '',
+      chronicConditions: parsed.chronicConditions || '',
       updatedAt: parsed.updatedAt,
     };
   } catch {
@@ -86,6 +90,7 @@ export default function App() {
   const [medicalId, setMedicalId] = useState<MedicalID>(loadInitialMedicalId);
   const [location, setLocation] = useState<GeoLocationState>({ status: 'idle' });
   const [activeView, setActiveView] = useState<'home' | 'admin'>('home');
+  const [homeTab, setHomeTab] = useState<'all' | 'offline-guide' | 'medicine-tracker'>('all');
   const [autoInformTriggerCount, setAutoInformTriggerCount] = useState(0);
 
   // Firebase Auth & Owner/Admin RBAC state
@@ -356,6 +361,9 @@ export default function App() {
 
   const navigateView = (view: 'home' | 'admin', sectionId?: string) => {
     setActiveView(view);
+    if (view === 'home' && sectionId) {
+      setHomeTab('all');
+    }
     trackPageView(view, language, sectionId);
     if (view === 'home' && sectionId) {
       setTimeout(() => {
@@ -423,6 +431,26 @@ export default function App() {
       if (location.status === 'idle') handleTriggerSOS();
       setAutoInformTriggerCount((c) => c + 1);
       navigateView('home', 'hospitals-section');
+      return;
+    }
+    if (id === 'offline-guide') {
+      setHomeTab('offline-guide');
+      navigateView('home');
+      setTimeout(() => {
+        document
+          .getElementById('offline-guide-section')
+          ?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+      return;
+    }
+    if (id === 'medicine-tracker') {
+      setHomeTab('medicine-tracker');
+      navigateView('home');
+      setTimeout(() => {
+        document
+          .getElementById('medicine-tracker-section')
+          ?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
       return;
     }
     if (id === 'medical-id') {
@@ -515,43 +543,108 @@ export default function App() {
 
               <AllFeaturesGrid t={t} onSelectFeature={handleSelectFeature} />
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 min-w-0 space-y-6">
-                  <EmergencySosPanel
-                    location={location}
-                    onTriggerSOS={handleTriggerSOS}
-                    medicalId={medicalId}
-                    t={t}
-                  />
-                  <MedicalIdCard
-                    medicalId={medicalId}
-                    onSave={handleSaveMedicalId}
-                    t={t}
-                  />
-                </div>
-
-                <div className="lg:col-span-7 min-w-0 space-y-6">
-                  <DoctorDubangAssistant
-                    language={language}
-                    medicalId={medicalId}
-                    location={location}
-                    t={t}
-                  />
-                </div>
+              {/* Clean Section Tabs for Quick Mobile/Desktop Focus */}
+              <div
+                role="tablist"
+                aria-label="Emergency Workspace Sections"
+                className="mb-6 inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={homeTab === 'all'}
+                  onClick={() => setHomeTab('all')}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    homeTab === 'all'
+                      ? 'bg-white text-red-700 shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  {t.tabAllTools}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={homeTab === 'offline-guide'}
+                  onClick={() => setHomeTab('offline-guide')}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    homeTab === 'offline-guide'
+                      ? 'bg-white text-red-700 shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  {t.tabOfflineGuide}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={homeTab === 'medicine-tracker'}
+                  onClick={() => setHomeTab('medicine-tracker')}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    homeTab === 'medicine-tracker'
+                      ? 'bg-white text-red-700 shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  {t.tabMedicineTracker}
+                </button>
               </div>
 
-              <div className="mt-6">
-                <GoogleHospitalsMap
-                  language={language}
-                  location={location}
-                  onRequestGps={handleTriggerSOS}
-                  medicalId={medicalId}
-                  verifiedHospitals={verifiedHospitals}
-                  currentUser={currentUser}
-                  autoInformTriggerCount={autoInformTriggerCount}
-                  t={t}
-                />
-              </div>
+              {homeTab === 'all' && (
+                <>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-5 min-w-0 space-y-6">
+                      <EmergencySosPanel
+                        location={location}
+                        onTriggerSOS={handleTriggerSOS}
+                        medicalId={medicalId}
+                        t={t}
+                      />
+                      <MedicalIdCard
+                        medicalId={medicalId}
+                        onSave={handleSaveMedicalId}
+                        t={t}
+                      />
+                    </div>
+
+                    <div className="lg:col-span-7 min-w-0 space-y-6">
+                      <DoctorDubangAssistant
+                        language={language}
+                        medicalId={medicalId}
+                        location={location}
+                        t={t}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-6">
+                    <OfflineFirstAidGuide language={language} t={t} />
+                  </div>
+
+                  <div className="mt-6">
+                    <MedicineTrackerCard t={t} />
+                  </div>
+
+                  <div className="mt-6">
+                    <GoogleHospitalsMap
+                      language={language}
+                      location={location}
+                      onRequestGps={handleTriggerSOS}
+                      medicalId={medicalId}
+                      verifiedHospitals={verifiedHospitals}
+                      currentUser={currentUser}
+                      autoInformTriggerCount={autoInformTriggerCount}
+                      t={t}
+                    />
+                  </div>
+                </>
+              )}
+
+              {homeTab === 'offline-guide' && (
+                <OfflineFirstAidGuide language={language} t={t} />
+              )}
+
+              {homeTab === 'medicine-tracker' && <MedicineTrackerCard t={t} />}
 
               <footer className="mt-6 bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 text-xs text-amber-950 leading-relaxed">
                 <div className="flex items-start gap-2.5">

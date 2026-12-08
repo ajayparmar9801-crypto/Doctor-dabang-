@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Ambulance,
   CheckCircle2,
+  Droplets,
   ExternalLink,
   Hospital,
   LocateFixed,
@@ -10,6 +11,7 @@ import {
   Minus,
   Navigation,
   PhoneCall,
+  Pill,
   Plus,
   Radio,
   RotateCcw,
@@ -80,6 +82,9 @@ export function GoogleHospitalsMap({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>(DEFAULT_CENTER);
   const [zoomRadiusKm, setZoomRadiusKm] = useState<number>(10);
+  const [activeFacilityFilter, setActiveFacilityFilter] = useState<
+    'hospital' | 'pharmacy' | 'blood_bank'
+  >('hospital');
 
   // AI Self-Inform Hospital state
   const [symptomNote, setSymptomNote] = useState('');
@@ -183,6 +188,72 @@ export function GoogleHospitalsMap({
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to search hospitals.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleQuickFacilityFilter = async (
+    filter: 'hospital' | 'pharmacy' | 'blood_bank'
+  ) => {
+    setActiveFacilityFilter(filter);
+    if (location.status === 'idle') {
+      onRequestGps();
+    }
+
+    if (filter === 'hospital') {
+      const targetLat = location.lat ?? mapCenter.lat;
+      const targetLng = location.lng ?? mapCenter.lng;
+      await fetchNearbyGoogleHospitals(targetLat, targetLng);
+      return;
+    }
+
+    const queryText =
+      filter === 'pharmacy'
+        ? '24 hour medical store pharmacy'
+        : 'blood bank';
+    setSearchQuery(queryText);
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const result = await fetchApiJson<{
+        hospitals?: HospitalItem[];
+        error?: string;
+        quotaExceeded?: boolean;
+      }>('/api/hospitals/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: queryText,
+          lat: location.lat ?? mapCenter.lat,
+          lng: location.lng ?? mapCenter.lng,
+          language,
+        }),
+      });
+      if (result.status === 429 || result.data?.quotaExceeded) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+        throw new Error(result.error || 'Google Maps Platform quota reached.');
+      }
+      if (!result.ok || !result.data) {
+        throw new Error(result.error || 'Failed to search nearby facilities.');
+      }
+      const list = result.data.hospitals || [];
+      setGoogleHospitals(list);
+      trackEvent('facility_quick_filter', {
+        filter_type: filter,
+        result_count: list.length,
+        app_language: language,
+      });
+      if (list[0]) {
+        setMapCenter({ lat: list[0].lat, lng: list[0].lng });
+        setSelectedId(list[0].id);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Unable to fetch nearby pharmacies or blood banks.'
       );
     } finally {
       setIsLoading(false);
@@ -376,12 +447,26 @@ export function GoogleHospitalsMap({
 
   const cleanPhoneForWa = (phone: string) => phone.replace(/[^0-9]/g, '');
 
-  const refCoords =
-    location.status === 'ready' && location.lat !== undefined && location.lng !== undefined
-      ? { lat: location.lat, lng: location.lng }
-      : mapCenter;
+  const hasReadyCoords =
+    location.status === 'ready' &&
+    location.lat !== undefined &&
+    location.lng !== undefined;
 
-  const openGoogleMapsSearchUrl = `https://www.google.com/maps/search/emergency+hospital/@${refCoords.lat},${refCoords.lng},14z`;
+  const refCoords = hasReadyCoords
+    ? { lat: location.lat!, lng: location.lng! }
+    : mapCenter;
+
+  const openGoogleMapsSearchUrl = hasReadyCoords
+    ? `https://www.google.com/maps/search/emergency+hospital/@${refCoords.lat},${refCoords.lng},14z`
+    : 'https://www.google.com/maps/search/emergency+hospital+near+me';
+
+  const openPharmacyMapsUrl = hasReadyCoords
+    ? `https://www.google.com/maps/search/24+hour+pharmacy+medical+store/@${refCoords.lat},${refCoords.lng},14z`
+    : 'https://www.google.com/maps/search/24+hour+pharmacy+medical+store+near+me';
+
+  const openBloodBankMapsUrl = hasReadyCoords
+    ? `https://www.google.com/maps/search/blood+bank/@${refCoords.lat},${refCoords.lng},14z`
+    : 'https://www.google.com/maps/search/blood+bank+near+me';
 
   return (
     <section
@@ -423,8 +508,76 @@ export function GoogleHospitalsMap({
         </div>
       </div>
 
-      {/* Search & AI Self-Inform Action Bar */}
+      {/* Search, Quick Pharmacy/Blood Bank Filters & AI Self-Inform Action Bar */}
       <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+        {/* Quick Filter Buttons + Direct Google Maps Links */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleQuickFacilityFilter('hospital')}
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors whitespace-nowrap ${
+              activeFacilityFilter === 'hospital'
+                ? 'bg-emerald-700 border-emerald-700 text-white'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+            }`}
+          >
+            <Hospital className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.quickFilterHospitals}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleQuickFacilityFilter('pharmacy')}
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors whitespace-nowrap ${
+              activeFacilityFilter === 'pharmacy'
+                ? 'bg-blue-700 border-blue-700 text-white'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-blue-50'
+            }`}
+          >
+            <Pill className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.quickFilterPharmacy}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleQuickFacilityFilter('blood_bank')}
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors whitespace-nowrap ${
+              activeFacilityFilter === 'blood_bank'
+                ? 'bg-red-600 border-red-600 text-white'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-red-50'
+            }`}
+          >
+            <Droplets className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.quickFilterBloodBank}</span>
+          </button>
+
+          <a
+            href={openPharmacyMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() =>
+              trackEvent('external_maps_opened', { search_type: 'pharmacy_24x7' })
+            }
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <span>{t.openMapsPharmacy24x7}</span>
+            <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+          </a>
+
+          <a
+            href={openBloodBankMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() =>
+              trackEvent('external_maps_opened', { search_type: 'blood_bank' })
+            }
+            className="min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-red-50 border border-red-200 text-red-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <span>{t.openMapsBloodBank}</span>
+            <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <input

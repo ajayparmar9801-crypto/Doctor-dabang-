@@ -150,6 +150,57 @@ export interface TranslationBundle {
   adminEmailPlaceholder: string;
   ownerAccessOnlyNote: string;
   unauthorizedOwnerNotice: string;
+  tabAllTools: string;
+  tabOfflineGuide: string;
+  tabMedicineTracker: string;
+  featureFirstAidGuideTitle: string;
+  featureFirstAidGuideDesc: string;
+  featureMedicineTitle: string;
+  featureMedicineDesc: string;
+  offlineGuideTitle: string;
+  offlineGuideSubtitle: string;
+  offlineBadgeReady: string;
+  guideDosTitle: string;
+  guideDontsTitle: string;
+  guideEmergencyCallNow: string;
+  familyContactsTitle: string;
+  familyContactsDesc: string;
+  sendSosFamilyBtn: string;
+  addFamilyContactBtn: string;
+  familyContactNamePlaceholder: string;
+  familyContactPhonePlaceholder: string;
+  familyContactsLimitNote: string;
+  familyAlertReadyTitle: string;
+  smsAllContactsBtn: string;
+  noFamilyContactsHint: string;
+  removeContactLabel: string;
+  quickFilterHospitals: string;
+  quickFilterPharmacy: string;
+  quickFilterBloodBank: string;
+  openMapsPharmacy24x7: string;
+  openMapsBloodBank: string;
+  medicineTrackerTitle: string;
+  medicineTrackerDesc: string;
+  medicineNamePlaceholder: string;
+  medicineDosagePlaceholder: string;
+  medicineTimeLabel: string;
+  slotMorning: string;
+  slotAfternoon: string;
+  slotNight: string;
+  addMedicineBtn: string;
+  markAsTakenBtn: string;
+  takenTodayLabel: string;
+  takenProgressLabel: string;
+  enableNotificationsBtn: string;
+  notificationsEnabledLabel: string;
+  notificationsBlockedLabel: string;
+  testReminderBtn: string;
+  medicineDueBannerTitle: string;
+  noMedicinesYet: string;
+  chronicLabel: string;
+  chronicPlaceholder: string;
+  downloadCardPngBtn: string;
+  qrCodeHint: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationBundle> = {
@@ -305,6 +356,57 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     adminEmailPlaceholder: 'એડમિન Google ઇમેઇલ',
     ownerAccessOnlyNote: 'ફક્ત વેરિફાઇડ એપ ઓનર જ એડમિન રોલ આપી અથવા હટાવી શકે છે અને રેકોર્ડ ડિલીટ કરી શકે છે.',
     unauthorizedOwnerNotice: 'આ Google એકાઉન્ટ પાસે ઓનર અથવા એડમિન પરવાનગી નથી.',
+    tabAllTools: 'બધી સુવિધાઓ',
+    tabOfflineGuide: 'ઓફલાઇન ફર્સ્ટ-એઇડ',
+    tabMedicineTracker: 'દવા રિમાઇન્ડર',
+    featureFirstAidGuideTitle: 'ઓફલાઇન ગાઇડ',
+    featureFirstAidGuideDesc: 'ઇન્ટરનેટ વિના ફર્સ્ટ-એઇડ',
+    featureMedicineTitle: 'દવા રિમાઇન્ડર',
+    featureMedicineDesc: 'દૈનિક દવા ટ્રેકર',
+    offlineGuideTitle: 'ઓફલાઇન ફર્સ્ટ-એઇડ ગાઇડ',
+    offlineGuideSubtitle: 'ઇન્ટરનેટ વિના 100% ઓફલાઇન કામ કરતી તબક્કાવાર કટોકટી માર્ગદર્શિકા (શું કરવું / શું ન કરવું)',
+    offlineBadgeReady: '100% ઓફલાઇન ઉપલબ્ધ',
+    guideDosTitle: 'શું કરવું (Do’s)',
+    guideDontsTitle: 'શું ન કરવું (Don’ts)',
+    guideEmergencyCallNow: '108 એમ્બ્યુલન્સ કૉલ કરો',
+    familyContactsTitle: 'પરિવારના ઇમરજન્સી સંપર્કો (મહત્તમ 3)',
+    familyContactsDesc: 'તમારા ડિવાઇસ પર સચવાય છે — વન-ટેપ SOS માટે',
+    sendSosFamilyBtn: 'પરિવારને SOS એલર્ટ મોકલો',
+    addFamilyContactBtn: 'સંપર્ક ઉમેરો',
+    familyContactNamePlaceholder: 'નામ (દા.ત. ભાઈ / મમ્મી)',
+    familyContactPhonePlaceholder: 'ફોન નંબર (+91...)',
+    familyContactsLimitNote: 'વધુમાં વધુ 3 ઇમરજન્સી સંપર્ક ઉમેરી શકાય છે.',
+    familyAlertReadyTitle: 'લાઇવ GPS સાથે SOS સંદેશ તૈયાર છે — નીચેથી મોકલો:',
+    smsAllContactsBtn: 'બધાને એકસાથે SMS કરો',
+    noFamilyContactsHint: 'ઝડપી SOS મોકલવા માટે ઓછામાં ઓછો 1 પરિવારનો સંપર્ક ઉમેરો.',
+    removeContactLabel: 'હટાવો',
+    quickFilterHospitals: 'ઇમરજન્સી હોસ્પિટલ',
+    quickFilterPharmacy: '24x7 મેડિકલ સ્ટોર / ફાર્મસી',
+    quickFilterBloodBank: 'બ્લડ બેંક',
+    openMapsPharmacy24x7: 'Google Maps માં 24x7 મેડિકલ સ્ટોર',
+    openMapsBloodBank: 'Google Maps માં બ્લડ બેંક',
+    medicineTrackerTitle: 'દૈનિક દવા લેવાનો રિમાઇન્ડર',
+    medicineTrackerDesc: 'તમારી રોજની દવાઓ ઉમેરો, સમય નક્કી કરો અને લીધેલ દવા પર ટિક કરો',
+    medicineNamePlaceholder: 'દવાનું નામ (દા.ત. Metformin 500)',
+    medicineDosagePlaceholder: 'માત્રા (દા.ત. 1 ગોળી)',
+    medicineTimeLabel: 'સમય',
+    slotMorning: 'સવાર (08:00)',
+    slotAfternoon: 'બપોર (13:00)',
+    slotNight: 'રાત્રે (21:00)',
+    addMedicineBtn: 'દવા ઉમેરો',
+    markAsTakenBtn: 'લીધેલ તરીકે માર્ક કરો',
+    takenTodayLabel: 'આજે લીધી',
+    takenProgressLabel: 'આજની પ્રગતિ',
+    enableNotificationsBtn: 'બ્રાઉઝર નોટિફિકેશન ચાલુ કરો',
+    notificationsEnabledLabel: 'નોટિફિકેશન ચાલુ છે',
+    notificationsBlockedLabel: 'બ્રાઉઝર સેટિંગ્સમાંથી નોટિફિકેશન બ્લોક છે (ઓન-સ્ક્રીન એલર્ટ ચાલુ રહેશે)',
+    testReminderBtn: 'એલર્ટ ટેસ્ટ કરો',
+    medicineDueBannerTitle: 'દવા લેવાનો સમય થયો છે',
+    noMedicinesYet: 'હજી સુધી કોઈ દવા ઉમેરેલ નથી. ઉપરથી તમારી પહેલી દવા ઉમેરો.',
+    chronicLabel: 'લાંબા ગાળાની બીમારી (Chronic Conditions)',
+    chronicPlaceholder: 'દા.ત. ડાયાબિટીસ, બ્લડ પ્રેશર, અસ્થમા',
+    downloadCardPngBtn: 'લોક-સ્ક્રીન PNG ઈમેજ ડાઉનલોડ કરો',
+    qrCodeHint: 'ફોન કેમેરાથી સ્કેન કરતાં મેડિકલ વિગતો ઓફલાઇન દેખાશે',
   },
   hi: {
     subtitle: 'मेडिकल SOS, Google अस्पताल मैप और AI प्राथमिक उपचार',
@@ -458,6 +560,57 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     adminEmailPlaceholder: 'एडमिन Google ईमेल',
     ownerAccessOnlyNote: 'केवल सत्यापित ऐप ओनर ही एडमिन अधिकार दे या हटा सकता है और रिकॉर्ड हटा सकता है।',
     unauthorizedOwnerNotice: 'इस Google अकाउंट के पास ओनर या एडमिन अनुमति नहीं है।',
+    tabAllTools: 'सभी सुविधाएं',
+    tabOfflineGuide: 'ऑफ़लाइन फ़र्स्ट-एड',
+    tabMedicineTracker: 'दवा रिमाइंडर',
+    featureFirstAidGuideTitle: 'ऑफ़लाइन गाइड',
+    featureFirstAidGuideDesc: 'बिना इंटरनेट मदद',
+    featureMedicineTitle: 'दवा रिमाइंडर',
+    featureMedicineDesc: 'दैनिक दवा ट्रैकर',
+    offlineGuideTitle: 'ऑफ़लाइन फ़र्स्ट-एड गाइड',
+    offlineGuideSubtitle: 'बिना इंटरनेट 100% ऑफ़लाइन काम करने वाली चरण-दर-चरण प्राथमिक उपचार मार्गदर्शिका',
+    offlineBadgeReady: '100% ऑफ़लाइन तैयार',
+    guideDosTitle: 'क्या करें (Do’s)',
+    guideDontsTitle: 'क्या न करें (Don’ts)',
+    guideEmergencyCallNow: '108 एम्बुलेंस कॉल करें',
+    familyContactsTitle: 'परिवार के आपातकालीन संपर्क (अधिकतम 3)',
+    familyContactsDesc: 'आपके डिवाइस पर सहेजे गए — वन-टैप SOS के लिए',
+    sendSosFamilyBtn: 'परिवार को SOS अलर्ट भेजें',
+    addFamilyContactBtn: 'संपर्क जोड़ें',
+    familyContactNamePlaceholder: 'नाम (जैसे पिताजी / भाई)',
+    familyContactPhonePlaceholder: 'फोन नंबर (+91...)',
+    familyContactsLimitNote: 'अधिकतम 3 आपातकालीन संपर्क जोड़े जा सकते हैं।',
+    familyAlertReadyTitle: 'लाइव GPS के साथ SOS संदेश तैयार है — नीचे से भेजें:',
+    smsAllContactsBtn: 'सभी को एक साथ SMS करें',
+    noFamilyContactsHint: 'त्वरित SOS भेजने के लिए कम से कम 1 पारिवारिक संपर्क जोड़ें।',
+    removeContactLabel: 'हटाएं',
+    quickFilterHospitals: 'इमरजेंसी अस्पताल',
+    quickFilterPharmacy: '24x7 मेडिकल स्टोर / फार्मेसी',
+    quickFilterBloodBank: 'ब्लड बैंक',
+    openMapsPharmacy24x7: 'Google Maps में 24x7 फार्मेसी',
+    openMapsBloodBank: 'Google Maps में ब्लड बैंक',
+    medicineTrackerTitle: 'दैनिक दवा रिमाइंडर',
+    medicineTrackerDesc: 'अपनी दैनिक दवाइयां जोड़ें, समय चुनें और ली गई दवा पर टिक करें',
+    medicineNamePlaceholder: 'दवा का नाम (जैसे Metformin 500)',
+    medicineDosagePlaceholder: 'खुराक (जैसे 1 गोली)',
+    medicineTimeLabel: 'समय',
+    slotMorning: 'सुबह (08:00)',
+    slotAfternoon: 'दोपहर (13:00)',
+    slotNight: 'रात (21:00)',
+    addMedicineBtn: 'दवा जोड़ें',
+    markAsTakenBtn: 'ली गई चिह्नित करें',
+    takenTodayLabel: 'आज ली गई',
+    takenProgressLabel: 'आज की प्रगति',
+    enableNotificationsBtn: 'ब्राउज़र नोटिफिकेशन चालू करें',
+    notificationsEnabledLabel: 'नोटिफिकेशन चालू है',
+    notificationsBlockedLabel: 'ब्राउज़र सेटिंग से नोटिफिकेशन ब्लॉक है (ऑन-स्क्रीन अलर्ट जारी रहेगा)',
+    testReminderBtn: 'अलर्ट टेस्ट करें',
+    medicineDueBannerTitle: 'दवा लेने का समय हो गया है',
+    noMedicinesYet: 'अभी तक कोई दवा नहीं जोड़ी गई है। ऊपर से पहली दवा जोड़ें।',
+    chronicLabel: 'दीर्घकालिक बीमारियां (Chronic Conditions)',
+    chronicPlaceholder: 'जैसे मधुमेह, रक्तचाप, अस्थमा',
+    downloadCardPngBtn: 'लॉक-स्क्रीन PNG इमेज डाउनलोड करें',
+    qrCodeHint: 'फोन कैमरे से स्कैन करने पर मेडिकल विवरण ऑफ़लाइन दिखेंगे',
   },
   en: {
     subtitle: 'Medical SOS, Google Hospital Map & AI First-Aid',
@@ -611,6 +764,57 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     adminEmailPlaceholder: 'Admin Google Email',
     ownerAccessOnlyNote: 'Only the verified app owner can grant/revoke admin roles and permanently delete hospital or dispatch records.',
     unauthorizedOwnerNotice: 'This signed-in Google account does not have Owner or Admin privileges.',
+    tabAllTools: 'All Tools',
+    tabOfflineGuide: 'Offline First-Aid',
+    tabMedicineTracker: 'Medicine Tracker',
+    featureFirstAidGuideTitle: 'Offline Guide',
+    featureFirstAidGuideDesc: '6 step-by-step guides',
+    featureMedicineTitle: 'Medicine Alert',
+    featureMedicineDesc: 'Daily dose checklist',
+    offlineGuideTitle: 'Offline First-Aid Guide',
+    offlineGuideSubtitle: 'Works 100% without internet — step-by-step emergency Do’s and Don’ts in Gujarati & English',
+    offlineBadgeReady: '100% Offline Ready',
+    guideDosTitle: 'Do’s (What to do)',
+    guideDontsTitle: 'Don’ts (What to avoid)',
+    guideEmergencyCallNow: 'Call 108 Ambulance Now',
+    familyContactsTitle: 'Family Emergency Contacts (Up to 3)',
+    familyContactsDesc: 'Saved locally for instant 1-tap GPS alert',
+    sendSosFamilyBtn: 'Send SOS Alert to Family',
+    addFamilyContactBtn: 'Add Contact',
+    familyContactNamePlaceholder: 'Name (e.g. Mom / Spouse)',
+    familyContactPhonePlaceholder: 'Phone number (+91...)',
+    familyContactsLimitNote: 'Maximum 3 family emergency contacts allowed.',
+    familyAlertReadyTitle: 'Live GPS SOS alert ready — tap WhatsApp or SMS below:',
+    smsAllContactsBtn: 'SMS All Saved Contacts',
+    noFamilyContactsHint: 'Add at least 1 family contact above for direct 1-tap alerts.',
+    removeContactLabel: 'Remove',
+    quickFilterHospitals: 'Emergency Hospitals',
+    quickFilterPharmacy: '24x7 Medical Store / Pharmacy',
+    quickFilterBloodBank: 'Blood Bank',
+    openMapsPharmacy24x7: '24x7 Pharmacy in Google Maps',
+    openMapsBloodBank: 'Blood Banks in Google Maps',
+    medicineTrackerTitle: 'Daily Medicine Reminder',
+    medicineTrackerDesc: 'Track daily prescriptions with Morning, Afternoon, and Night reminders & browser alerts',
+    medicineNamePlaceholder: 'Medicine name (e.g. Metformin 500)',
+    medicineDosagePlaceholder: 'Dosage (e.g. 1 Tablet)',
+    medicineTimeLabel: 'Time Slot',
+    slotMorning: 'Morning (08:00)',
+    slotAfternoon: 'Afternoon (13:00)',
+    slotNight: 'Night (21:00)',
+    addMedicineBtn: 'Add Medicine',
+    markAsTakenBtn: 'Mark as Taken',
+    takenTodayLabel: 'Taken Today',
+    takenProgressLabel: 'Today’s Progress',
+    enableNotificationsBtn: 'Enable Browser Notifications',
+    notificationsEnabledLabel: 'Browser Notifications Enabled',
+    notificationsBlockedLabel: 'Browser notifications blocked in settings (on-screen alerts remain active)',
+    testReminderBtn: 'Test Alert',
+    medicineDueBannerTitle: 'Medicine Dose Reminder',
+    noMedicinesYet: 'No medicines added yet. Add your first daily medicine above.',
+    chronicLabel: 'Chronic Conditions',
+    chronicPlaceholder: 'e.g. Diabetes, Hypertension, Asthma',
+    downloadCardPngBtn: 'Download as Image (PNG)',
+    qrCodeHint: 'Scan offline with any camera to read emergency medical details',
   },
   es: {
     subtitle: 'SOS Médico, Mapa de Hospitales Google y Primeros Auxilios IA',
@@ -764,5 +968,56 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     adminEmailPlaceholder: 'Correo Google del Admin',
     ownerAccessOnlyNote: 'Solo el propietario verificado de la app puede asignar o revocar administradores y eliminar registros.',
     unauthorizedOwnerNotice: 'Esta cuenta de Google no tiene permisos de Propietario o Administrador.',
+    tabAllTools: 'Todas las Herramientas',
+    tabOfflineGuide: 'Guía Sin Conexión',
+    tabMedicineTracker: 'Recordatorio Médico',
+    featureFirstAidGuideTitle: 'Guía Offline',
+    featureFirstAidGuideDesc: '6 protocolos paso a paso',
+    featureMedicineTitle: 'Medicamentos',
+    featureMedicineDesc: 'Control diario de dosis',
+    offlineGuideTitle: 'Guía de Primeros Auxilios Sin Conexión',
+    offlineGuideSubtitle: 'Funciona 100% sin internet — Qué hacer y qué evitar paso a paso',
+    offlineBadgeReady: '100% Sin Conexión',
+    guideDosTitle: 'Qué Hacer (Do’s)',
+    guideDontsTitle: 'Qué Evitar (Don’ts)',
+    guideEmergencyCallNow: 'Llamar al 108 Ahora',
+    familyContactsTitle: 'Contactos Familiares de Emergencia (Máx. 3)',
+    familyContactsDesc: 'Guardados localmente para alerta GPS en un toque',
+    sendSosFamilyBtn: 'Enviar Alerta SOS a la Familia',
+    addFamilyContactBtn: 'Agregar Contacto',
+    familyContactNamePlaceholder: 'Nombre (ej. Mamá / Hermano)',
+    familyContactPhonePlaceholder: 'Teléfono (+34...)',
+    familyContactsLimitNote: 'Máximo 3 contactos familiares permitidos.',
+    familyAlertReadyTitle: 'Alerta SOS con GPS lista — envía por WhatsApp o SMS abajo:',
+    smsAllContactsBtn: 'SMS a Todos los Contactos',
+    noFamilyContactsHint: 'Agrega al menos 1 contacto familiar para alertas directas.',
+    removeContactLabel: 'Eliminar',
+    quickFilterHospitals: 'Hospitales de Urgencias',
+    quickFilterPharmacy: 'Farmacia 24x7',
+    quickFilterBloodBank: 'Banco de Sangre',
+    openMapsPharmacy24x7: 'Farmacias 24x7 en Google Maps',
+    openMapsBloodBank: 'Bancos de Sangre en Google Maps',
+    medicineTrackerTitle: 'Recordatorio Diario de Medicinas',
+    medicineTrackerDesc: 'Registra dosis de Mañana, Tarde y Noche con alertas en pantalla y navegador',
+    medicineNamePlaceholder: 'Nombre de medicina',
+    medicineDosagePlaceholder: 'Dosis (ej. 1 Pastilla)',
+    medicineTimeLabel: 'Horario',
+    slotMorning: 'Mañana (08:00)',
+    slotAfternoon: 'Tarde (13:00)',
+    slotNight: 'Noche (21:00)',
+    addMedicineBtn: 'Agregar Medicina',
+    markAsTakenBtn: 'Marcar Tomada',
+    takenTodayLabel: 'Tomada Hoy',
+    takenProgressLabel: 'Progreso de Hoy',
+    enableNotificationsBtn: 'Activar Notificaciones',
+    notificationsEnabledLabel: 'Notificaciones Activas',
+    notificationsBlockedLabel: 'Notificaciones bloqueadas en navegador (alertas en pantalla activas)',
+    testReminderBtn: 'Probar Alerta',
+    medicineDueBannerTitle: 'Hora de tu Medicamento',
+    noMedicinesYet: 'Aún no hay medicinas registradas. Agrega una arriba.',
+    chronicLabel: 'Condiciones Crónicas',
+    chronicPlaceholder: 'ej. Diabetes, Hipertensión, Asma',
+    downloadCardPngBtn: 'Descargar Tarjeta PNG (Bloqueo)',
+    qrCodeHint: 'Escanea sin conexión para ver los datos médicos de emergencia',
   },
 };
