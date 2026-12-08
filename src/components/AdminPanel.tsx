@@ -5,7 +5,6 @@ import {
   Edit3,
   Hospital,
   KeyRound,
-  LogIn,
   LogOut,
   Plus,
   Radio,
@@ -18,7 +17,7 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import { signOut, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -34,7 +33,6 @@ import {
 import {
   auth,
   db,
-  googleProvider,
   handleFirestoreError,
   OperationType,
 } from '../firebase';
@@ -60,6 +58,10 @@ interface AdminPanelProps {
   isOwner: boolean;
   isAdmin: boolean;
   ownerSessionInfo: OwnerSessionInfo | null;
+  isSigningIn?: boolean;
+  authError?: string | null;
+  onClearAuthError?: () => void;
+  onGoogleSignIn: () => void;
   onVerifyOwnerServer: () => Promise<OwnerSessionInfo | null>;
   language: Language;
   onBackHome: () => void;
@@ -98,6 +100,29 @@ const EMPTY_FORM: HospitalFormState = {
   googleMapsUri: '',
 };
 
+function GoogleLogoMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export function AdminPanel({
   authReady,
   currentUser,
@@ -105,6 +130,10 @@ export function AdminPanel({
   isOwner,
   isAdmin,
   ownerSessionInfo,
+  isSigningIn = false,
+  authError = null,
+  onClearAuthError,
+  onGoogleSignIn,
   onVerifyOwnerServer,
   language,
   onBackHome,
@@ -116,7 +145,6 @@ export function AdminPanel({
   const [registeredUsers, setRegisteredUsers] = useState<UserProfileRecord[]>([]);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
 
-  const [authError, setAuthError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isVerifyingServer, setIsVerifyingServer] = useState(false);
@@ -247,17 +275,12 @@ export function AdminPanel({
     };
   }, [authReady, currentUser, isOwner, isAdmin]);
 
-  const handleSignIn = async () => {
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-      trackEvent('admin_sign_in', { method: 'google' });
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    }
+  const handleSignIn = () => {
+    onGoogleSignIn();
   };
 
   const handleSignOut = async () => {
+    onClearAuthError?.();
     await signOut(auth);
   };
 
@@ -630,10 +653,11 @@ export function AdminPanel({
           ) : (
             <button
               type="button"
-              onClick={() => void handleSignIn()}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              disabled={isSigningIn}
+              onClick={handleSignIn}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 shadow-xs text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              <LogIn className="w-4 h-4" aria-hidden="true" />
+              <GoogleLogoMark />
               <span>{t.signInGoogle}</span>
             </button>
           )}
@@ -643,9 +667,19 @@ export function AdminPanel({
       {authError && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs text-red-800"
+          className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs text-red-800 flex items-center justify-between gap-3"
         >
-          {authError}
+          <span>{authError}</span>
+          {onClearAuthError && (
+            <button
+              type="button"
+              onClick={onClearAuthError}
+              className="font-bold text-red-700 hover:underline shrink-0 cursor-pointer"
+              aria-label="Dismiss auth error"
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
 
@@ -682,10 +716,11 @@ export function AdminPanel({
               <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => void handleSignIn()}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  disabled={isSigningIn}
+                  onClick={handleSignIn}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 shadow-xs text-sm font-semibold inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-60"
                 >
-                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  <GoogleLogoMark />
                   <span>{t.switchGoogleAccount}</span>
                 </button>
                 <button
@@ -705,10 +740,11 @@ export function AdminPanel({
               </p>
               <button
                 type="button"
-                onClick={() => void handleSignIn()}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                disabled={isSigningIn}
+                onClick={handleSignIn}
+                className="min-h-[48px] px-6 py-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 shadow-sm text-sm font-semibold inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-60"
               >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <GoogleLogoMark />
                 <span>{t.signInGoogle}</span>
               </button>
             </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -15,6 +15,7 @@ import {
 import {
   auth,
   db,
+  googleProvider,
   handleFirestoreError,
   isBootstrappedOwnerEmail,
   OperationType,
@@ -101,6 +102,8 @@ export default function App() {
   // Google Maps Platform Demo Key Quota Banner State (Case A)
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [appError, setAppError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
 
   const t = TRANSLATIONS[language];
 
@@ -363,6 +366,36 @@ export default function App() {
     }
   };
 
+  const handleGoogleAdminLogin = async () => {
+    setAdminAuthError(null);
+    navigateView('admin');
+    if (isSigningIn) return;
+    setIsSigningIn(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      trackEvent('admin_sign_in', { method: 'google' });
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAdminAuthError(null);
+      } else if (code === 'auth/popup-blocked') {
+        setAdminAuthError(
+          'Browser blocked the Google sign-in popup. Please allow popups for this site and tap "Sign in with Google" again.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        setAdminAuthError(
+          `Domain "${window.location.hostname}" is not yet in Firebase Authorized Domains. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else {
+        setAdminAuthError(
+          err instanceof Error ? err.message : 'Google sign-in failed. Please try again.'
+        );
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
   const handleSelectFeature = (id: FeatureActionId) => {
     trackEvent('feature_tile_clicked', {
       feature_id: id,
@@ -423,6 +456,8 @@ export default function App() {
           activeView={activeView}
           onNavigateView={navigateView}
           userRole={userRole}
+          isSigningIn={isSigningIn}
+          onGoogleAdminLogin={() => void handleGoogleAdminLogin()}
           t={t}
         />
 
@@ -457,6 +492,10 @@ export default function App() {
               isOwner={isOwner}
               isAdmin={isAdmin}
               ownerSessionInfo={ownerSessionInfo}
+              isSigningIn={isSigningIn}
+              authError={adminAuthError}
+              onClearAuthError={() => setAdminAuthError(null)}
+              onGoogleSignIn={() => void handleGoogleAdminLogin()}
               onVerifyOwnerServer={async () => {
                 if (!currentUser) return null;
                 return verifyOwnerWithServer(currentUser);

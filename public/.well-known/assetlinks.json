@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.doctor_dabang.twa",
+      "sha256_cert_fingerprints": [
+        "TAMARI_PWABUILDER_SHA256_KEY_AHIYA_MUKO",
+        "TAMARI_GOOGLE_PLAY_SIGNING_SHA256_KEY_AHIYA_MUKO"
+      ]
+    }
+  }
+]

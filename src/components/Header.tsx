@@ -9,6 +9,8 @@ interface HeaderProps {
   activeView: 'home' | 'admin';
   onNavigateView: (view: 'home' | 'admin', sectionId?: string) => void;
   userRole: AppUserRole;
+  isSigningIn?: boolean;
+  onGoogleAdminLogin: () => void;
   t: TranslationBundle;
 }
 
@@ -18,6 +20,8 @@ export function Header({
   activeView,
   onNavigateView,
   userRole,
+  isSigningIn = false,
+  onGoogleAdminLogin,
   t,
 }: HeaderProps) {
   return (
@@ -80,15 +84,23 @@ export function Header({
           <PWAInstallButton />
           <button
             type="button"
-            onClick={() => onNavigateView('admin')}
-            className={`min-h-[36px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            disabled={isSigningIn}
+            onClick={() => {
+              if (userRole === 'owner' || userRole === 'admin') {
+                onNavigateView('admin');
+              } else {
+                onGoogleAdminLogin();
+              }
+            }}
+            className={`min-h-[36px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70 ${
               userRole === 'owner'
                 ? 'bg-emerald-900/80 border-emerald-400/60 text-emerald-50 hover:bg-emerald-900'
                 : userRole === 'admin'
                   ? 'bg-indigo-900/80 border-indigo-300/50 text-indigo-50 hover:bg-indigo-900'
                   : 'bg-red-800 hover:bg-red-900 border-red-600 text-red-50'
             }`}
-            title={t.navAdmin}
+            title={t.signInGoogle}
+            aria-label={t.signInGoogle}
           >
             {userRole === 'owner' || userRole === 'admin' ? (
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
