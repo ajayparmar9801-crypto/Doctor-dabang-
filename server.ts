@@ -1091,7 +1091,17 @@ async function startServer() {
   const server = http.createServer(app);
 
   // WebSocket bridge for Doctor Dubang Two-Way Live Voice Call
-  const wss = new WebSocketServer({ server, path: '/api/live-voice' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`).pathname;
+    if (pathname !== '/api/live-voice') {
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
 
   wss.on('connection', async (clientWs, req) => {
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
@@ -1244,8 +1254,15 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      base: '/',
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: !disableHmr,
+        ws: { server, path: '/__vite_hmr' },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
