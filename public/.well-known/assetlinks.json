@@ -1,12 +1,10 @@
-[
-  {
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "app.vercel.doctor_dabang.twa",
-      "sha256_cert_fingerprints": [
-        "BC:79:71:6E:8D:E5:4C:FF:ED:DC:F9:A8:95:30:F2:3B:6D:AD:23:33:B4:A3:64:36:37:6D:C5:D1:E3:CB:0F:EB"
-      ]
-    }
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.doctor_dabang.twa",
+    "sha256_cert_fingerprints": [
+      "BC:79:71:6E:8D:E5:4C:FF:ED:DC:F9:A8:95:30:F2:3B:6D:AD:23:33:B4:A3:64:36:37:6D:C5:D1:E3:CB:0F:EB"
+    ]
   }
-]
+}]
